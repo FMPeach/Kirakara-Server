@@ -1,0 +1,42 @@
+[
+  {
+    "categoryId": null,
+    "name": "总榜",
+    "entries": [
+      { "rank": 1, "songId": "20001", "playCount": 42 },
+      { "rank": 2, "songId": "20003", "playCount": 30 },
+      { "rank": 3, "songId": "20002", "playCount": 18 }
+    ]
+  },
+  {
+    "categoryId": "103",
+    "name": "VOCALOID",
+    "entries": [
+      { "rank": 1, "songId": "20002", "playCount": 18 }
+    ]
+  },
+  {
+    "categoryId": "101",
+    "name": "Jpop",
+    "entries": [
+      { "rank": 1, "songId": "20001", "playCount": 42 },
+      { "rank": 2, "songId": "20003", "playCount": 30 }
+    ]
+  },
+  {
+    "categoryId": "102",
+    "name": "动画",
+    "entries": [
+      { "rank": 1, "songId": "20003", "playCount": 30 }
+    ]
+  },
+  {
+    "categoryId": "199",
+    "name": "本地实机",
+    "entries": [
+      { "rank": 1, "songId": "20001", "playCount": 42 },
+      { "rank": 2, "songId": "20002", "playCount": 18 },
+      { "rank": 3, "songId": "20003", "playCount": 30 }
+    ]
+  }
+]

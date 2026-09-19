@@ -1,0 +1,42 @@
+upstream kirakara_backend {
+    server 127.0.0.1:8080;
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    # The public host is a deployment-time decision. Keep the repository
+    # example domain-neutral; replace this in the deployed copy only.
+    server_name _;
+
+    # Expected deployment tree:
+    # /srv/kirakara/admin/index.html
+    # /srv/kirakara/catalog/{artists,songs,categories,rankings}.json
+    root /srv/kirakara;
+
+    location = /admin {
+        return 301 /admin/;
+    }
+
+    location /admin/ {
+        try_files $uri $uri/ /admin/index.html;
+    }
+
+    location /api/manage/ {
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass http://kirakara_backend;
+    }
+
+    location ~ ^/catalog/(artists|songs|categories|rankings)\.json$ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=300" always;
+    }
+
+    location /catalog/ {
+        return 404;
+    }
+}

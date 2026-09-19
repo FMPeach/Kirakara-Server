@@ -1,0 +1,31 @@
+# IDE and operating-system files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+
+# Java / Maven
+backend/target/
+backend/.flattened-pom.xml
+
+# Frontend
+admin-web/node_modules/
+admin-web/dist/
+admin-web/src/.umi/
+admin-web/src/.umi-production/
+admin-web/.umi/
+admin-web/.cache/
+admin-web/coverage/
+
+# Local smoke-test state
+.local/
+.tools/
+

@@ -1,0 +1,117 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kirakara Server Management API",
+    "description": "管理、投稿、审核与固定静态曲库发布接口",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "同源管理 API"
+    }
+  ],
+  "paths": {
+    "/api/manage/system/status": {
+      "get": {
+        "tags": [
+          "system-controller"
+        ],
+        "summary": "读取管理服务基础状态",
+        "operationId": "getSystemStatus",
+        "responses": {
+          "200": {
+            "description": "服务正常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiErrorResponse": {
+        "type": "object",
+        "description": "统一的管理 API 错误响应",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-09-18T08:00:00Z"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "example": 400
+          },
+          "code": {
+            "type": "string",
+            "example": "validation_failed"
+          },
+          "message": {
+            "type": "string",
+            "example": "请求参数校验失败"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/manage/example"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldViolation"
+            }
+          }
+        }
+      },
+      "FieldViolation": {
+        "type": "object",
+        "description": "单个字段的校验错误",
+        "properties": {
+          "field": {
+            "type": "string",
+            "example": "title"
+          },
+          "message": {
+            "type": "string",
+            "example": "不能为空"
+          }
+        }
+      },
+      "SystemStatusResponse": {
+        "type": "object",
+        "description": "管理服务基础状态",
+        "properties": {
+          "service": {
+            "type": "string",
+            "example": "kirakara-server"
+          },
+          "status": {
+            "type": "string",
+            "example": "ok"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

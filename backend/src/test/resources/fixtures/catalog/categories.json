@@ -1,0 +1,48 @@
+{
+  "items": [
+    { "id": "101", "type": "song", "name": "Jpop", "note": "日本流行", "order": 1 },
+    { "id": "102", "type": "song", "name": "动画", "note": "番剧 OP / ED / 插曲", "order": 2 },
+    { "id": "103", "type": "song", "name": "VOCALOID", "note": "术力口与创作者曲目", "order": 3 },
+    { "id": "199", "type": "song", "name": "本地实机", "note": "开发测试曲目", "order": 99 },
+    { "id": "201", "type": "artist", "name": "日本歌手/组合", "note": null, "order": 1 },
+    { "id": "202", "type": "artist", "name": "VOCALOID 声库", "note": null, "order": 2 }
+  ],
+  "labelMaps": {
+    "categoryTypes": {
+      "song": "歌曲分类",
+      "artist": "歌手分组"
+    },
+    "artistTypes": {
+      "solo": "歌手",
+      "group": "组合",
+      "circle": "社团",
+      "character": "角色",
+      "voice_actor": "声优",
+      "vocal_synth": "声库",
+      "creator": "创作者",
+      "other": "其他"
+    },
+    "roles": {
+      "vocal": "演唱",
+      "character_vocal": "角色演唱",
+      "voice_actor": "声优",
+      "vocal_synth": "声库",
+      "circle": "社团",
+      "creator": "创作者",
+      "featured": "合作",
+      "lyricist": "作词",
+      "composer": "作曲",
+      "arranger": "编曲",
+      "original_composer": "原曲作曲",
+      "original_track": "原曲",
+      "original_work": "原作"
+    },
+    "assetTypes": {
+      "video": "视频",
+      "vocal": "原唱",
+      "inst": "伴奏",
+      "cover": "封面",
+      "krl": "KRL"
+    }
+  }
+}

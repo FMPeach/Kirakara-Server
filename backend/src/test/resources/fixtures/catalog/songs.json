@@ -1,0 +1,108 @@
+﻿[
+  {
+    "id": "20001",
+    "title": "七ツ風",
+    "artistLine": "ナナツカゼ",
+    "primaryArtistId": "1",
+    "artistRefs": [
+      { "id": "1", "role": "vocal", "display": true }
+    ],
+    "categoryIds": ["101", "199"],
+    "tags": ["ナナツカゼ", "七ツ風", "七风", "日文", "KRL", "本地"],
+    "searchHints": ["Nanatsukaze", "nanatsukaze"],
+    "coverColor": "14bfd0",
+    "assets": [
+      { "type": "video", "uri": "/media/songs/20001/background.mp4", "version": 2, "hash": "sha256:0367c122be9bbbd2505e5a508d1326851f1da1ea388cdf74d94df1ca07cbcd37", "size": 91929710 },
+      { "type": "vocal", "uri": "/media/songs/20001/vocal.m4a", "version": 2, "hash": "sha256:c3edcfa25f1772015bcd7bef30d53b94b652a6b536020056722bdb5c504ae29b", "size": 4186866 },
+      { "type": "inst",  "uri": "/media/songs/20001/accompaniment.m4a", "version": 2, "hash": "sha256:b0fb439b6c53ef4ce8f26830f16ba771e1562021f3b98d19533e01bab017c6eb", "size": 4174551 },
+      { "type": "cover", "uri": "/media/songs/20001/cover.jpg", "version": 1, "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "size": 0 },
+      { "type": "krl",   "uri": "/media/songs/20001/lyrics.krl", "version": 1, "hash": "sha256:7d35af172a0ce11270b77435e6b3dcba98dbc4462a84ed1e7e0dcb6014146fa4", "size": 15623 }
+    ]
+  },
+  {
+    "id": "20002",
+    "title": "怒り[VOCALOID ver.] (feat. Noz.)",
+    "artistLine": "カンザキイオリ feat. 初音ミク, 鏡音リン",
+    "artistRefs": [
+      { "id": "2", "role": "creator", "display": false },
+      { "id": "3", "role": "vocal_synth", "display": true },
+      { "id": "4", "role": "vocal_synth", "display": true }
+    ],
+    "credits": [
+      { "name": "Noz.", "role": "featured", "entityId": null, "display": true }
+    ],
+    "categoryIds": ["103"],
+    "tags": ["怒り", "ikari", "VOCALOID", "初音ミク", "鏡音リン", "KRL", "本地"],
+    "searchHints": ["愤怒"],
+    "coverColor": "e95895",
+    "assets": [
+      { "type": "video", "uri": "/media/songs/20002/background.mp4", "version": 2, "hash": "sha256:18eb02537b8dd3c11260a06338a91b67953addbad3780cf079c4a8bfc561efc8", "size": 43175991 },
+      { "type": "vocal", "uri": "/media/songs/20002/vocal.m4a", "version": 2, "hash": "sha256:f130220196bca46e99e0f77ef3a28f08e0a7d09d5c8e8f88af9b3db1d83ce7de", "size": 3600189 },
+      { "type": "inst",  "uri": "/media/songs/20002/accompaniment.m4a", "version": 2, "hash": "sha256:c1b0555bb1b20464ad5d9e64be9f9fc5ab3527030f77cd10a4055e1fb580a30e", "size": 3599733 },
+      { "type": "cover", "uri": "/media/songs/20002/cover.jpg", "version": 1, "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "size": 0 },
+      { "type": "krl",   "uri": "/media/songs/20002/lyrics.krl", "version": 1, "hash": "sha256:6a1247fce48d8a5420f61900996d216499cd297582bc1f63e58fd93383d22918", "size": 17505 }
+    ]
+  },
+  {
+    "id": "20003",
+    "title": "agony",
+    "artistLine": "KOTOKO",
+    "primaryArtistId": "5",
+    "artistRefs": [
+      { "id": "5", "role": "vocal", "display": true }
+    ],
+    "categoryIds": ["101", "102"],
+    "workIds": ["knm"],
+    "tags": ["KOTOKO", "agony", "神无月的巫女", "神無月の巫女", "Kannazuki no Miko", "ED", "动画", "Jpop", "KRL", "本地"],
+    "coverColor": "6d4bd4",
+    "assets": [
+      { "type": "video", "uri": "/media/songs/20003/background.mp4", "version": 2, "hash": "sha256:49eca909920c9581c3f003e68d0e552fcec9b8265133d3b2f0a1dd30a27844d6", "size": 105524968 },
+      { "type": "vocal", "uri": "/media/songs/20003/vocal.m4a", "version": 2, "hash": "sha256:c0d40f1dcc538214c6ad6e5afa33020b8de94d32e44db93f54cf9aa12ebc75b8", "size": 4246244 },
+      { "type": "inst",  "uri": "/media/songs/20003/accompaniment.m4a", "version": 2, "hash": "sha256:01aade2f7092a6534a569b4eedaa75a6efcb63d80162efc31e4bc56eb531a97b", "size": 4259030 },
+      { "type": "cover", "uri": "/media/songs/20003/cover.jpg", "version": 1, "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "size": 0 },
+      { "type": "krl",   "uri": "/media/songs/20003/lyrics.krl", "version": 1, "hash": "sha256:710142f2f4d11fec05a7524dee00f44ffa8f70f64ad4c70b52ac944ebc406aa8", "size": 17383 }
+    ]
+  },
+  {
+    "id": "20004",
+    "title": "INTERNET ANGEL",
+    "artistLine": "Aiobahn +81; 超てんちゃん (CV: 天城サリー)",
+    "primaryArtistId": "6",
+    "artistRefs": [
+      { "id": "6", "role": "creator", "display": true },
+      { "id": "7", "role": "character_vocal", "display": true },
+      { "id": "8", "role": "voice_actor", "display": false }
+    ],
+    "categoryIds": ["102"],
+    "tags": ["INTERNET ANGEL", "Aiobahn", "超てんちゃん", "NEEDY GIRL OVERDOSE", "动画", "电子", "KRL", "本地"],
+    "searchHints": ["internet angel", "internet", "angel", "aiobahn", "超天", "needy girl"],
+    "coverColor": "ff6b9d",
+    "assets": [
+      { "type": "video", "uri": "/media/songs/20004/background.mp4", "version": 2, "hash": "sha256:b3997059c2ee69dffef0952beafe4c65ae6c0fed96d4b455e4ff75994283520c", "size": 95828994 },
+      { "type": "vocal", "uri": "/media/songs/20004/vocal.mp3", "version": 1, "hash": "sha256:e22ad5316588e02be44f0452dc6b547d4a14410113baf1a47dfdf998c2e8bd31", "size": 10321234 },
+      { "type": "inst",  "uri": "/media/songs/20004/accompaniment.mp3", "version": 1, "hash": "sha256:cb41aaec2d59ef9e7447ce622f902b4c6aea4687b264e5ee761da2d260925bc3", "size": 10273479 },
+      { "type": "cover", "uri": "/media/songs/20004/cover.jpg", "version": 1, "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "size": 0 },
+      { "type": "krl",   "uri": "/media/songs/20004/lyrics.krl", "version": 1, "hash": "sha256:7da45bf471baad5447de43dfb0b1cf1580fcd854bcacf764df8dbeaffdb3c340", "size": 26379 }
+    ]
+  },
+  {
+    "id": "20005",
+    "title": "影色舞",
+    "artistLine": "MyGO!!!!!",
+    "primaryArtistId": "9",
+    "artistRefs": [
+      { "id": "9", "role": "band", "display": true }
+    ],
+    "categoryIds": ["101", "199"],
+    "tags": ["MyGO!!!!!", "影色舞", "Silhouette Dance", "BanG Dream", "日文", "KRL", "本地"],
+    "searchHints": ["mygo", "kageiro", "silhouette", "dance"],
+    "coverColor": "4a90d9",
+    "assets": [
+      { "type": "video", "uri": "/media/songs/20005/background.mp4", "version": 1, "hash": "sha256:a99b9beeeb484bf01d3566485bbecb90036664490e4152cc9a9c15cd4ab5ac1d", "size": 399418388 },
+      { "type": "vocal", "uri": "/media/songs/20005/vocal.aac", "version": 1, "hash": "sha256:71c281bac2d20e48562f65be94ee7bbe6bf049b216fa2ed281a4e2a7ae16c02a", "size": 3403083 },
+      { "type": "inst",  "uri": "/media/songs/20005/inst.aac", "version": 1, "hash": "sha256:48c1a4d538ab2095834107e4c6d939bed1f190d34d3ddb6b5751d471ce7f37c4", "size": 3403114 },
+      { "type": "cover", "uri": "/media/songs/20005/cover.jpg", "version": 1, "hash": "sha256:b9b3ddf09d61681fad0c268503acadb1fe102b293e829aa49045a91de2a5656a", "size": 108566 },
+      { "type": "krl",   "uri": "/media/songs/20005/lyric.krl", "version": 1, "hash": "sha256:ce51488740a1383823accc4d57cb6b633bf2eba918e091f27db8adff86a458b3", "size": 16060 }
+    ]
+  }
+]

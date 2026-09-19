@@ -1,0 +1,15 @@
+.content {
+  display: flex;
+  width: 100%;
+}
+
+.card {
+  height: 100%;
+  min-height: 180px;
+}
+
+.icon {
+  color: #7159c1;
+  font-size: 30px;
+}
+

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "1",
+    "name": "ナナツカゼ",
+    "type": "solo",
+    "categoryIds": ["201"],
+    "note": "本地 KRL / 实机测试",
+    "avatarUri": null
+  },
+  {
+    "id": "2",
+    "name": "カンザキイオリ",
+    "type": "creator",
+    "categoryIds": ["202"],
+    "note": "VOCALOID 创作者",
+    "avatarUri": null
+  },
+  {
+    "id": "3",
+    "name": "初音ミク",
+    "type": "vocal_synth",
+    "categoryIds": ["202"],
+    "note": null,
+    "avatarUri": null
+  },
+  {
+    "id": "4",
+    "name": "鏡音リン",
+    "type": "vocal_synth",
+    "categoryIds": ["202"],
+    "note": null,
+    "avatarUri": null
+  },
+  {
+    "id": "5",
+    "name": "KOTOKO",
+    "type": "solo",
+    "categoryIds": ["201"],
+    "note": "动画 / 神无月的巫女 ED",
+    "avatarUri": null
+  },
+  {
+    "id": "6",
+    "name": "Aiobahn +81",
+    "type": "creator",
+    "categoryIds": ["201"],
+    "note": "韩国电子音乐制作人 / INTERNET ANGEL",
+    "avatarUri": null
+  },
+  {
+    "id": "7",
+    "name": "超てんちゃん",
+    "type": "character",
+    "categoryIds": ["201"],
+    "note": "NEEDY GIRL OVERDOSE 角色 / INTERNET ANGEL",
+    "avatarUri": null
+  },
+  {
+    "id": "8",
+    "name": "天城サリー",
+    "type": "voice_actor",
+    "categoryIds": ["201"],
+    "note": "超てんちゃん CV / INTERNET ANGEL",
+    "avatarUri": null
+  },
+  {
+    "id": "9",
+    "name": "MyGO!!!!!",
+    "type": "band",
+    "categoryIds": ["201"],
+    "note": "BanG Dream! / 影色舞",
+    "avatarUri": null
+  }
+]
