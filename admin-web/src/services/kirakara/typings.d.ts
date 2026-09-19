@@ -56,12 +56,32 @@ declare namespace API {
     status?: string;
   };
 
+  type CreateUserRequest = {
+    username: string;
+    displayName: string;
+    password: string;
+    roles: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
+  };
+
   type Credit = {
     name?: string;
     role?: string;
     entityId?: string;
     display?: boolean;
     order?: number;
+  };
+
+  type CsrfTokenResponse = {
+    headerName?: string;
+    parameterName?: string;
+    token?: string;
+  };
+
+  type CurrentUserResponse = {
+    id?: string;
+    username?: string;
+    displayName?: string;
+    roles?: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
   };
 
   type FieldViolation = {
@@ -105,6 +125,18 @@ declare namespace API {
     pageSize?: number;
   };
 
+  type listUsersParams = {
+    q?: string;
+    status?: "ACTIVE" | "DISABLED";
+    page?: number;
+    pageSize?: number;
+  };
+
+  type LoginRequest = {
+    username: string;
+    password: string;
+  };
+
   type PageResponseArtistSummary = {
     items?: ArtistSummary[];
     page?: number;
@@ -131,6 +163,21 @@ declare namespace API {
     page?: number;
     pageSize?: number;
     total?: number;
+  };
+
+  type PageResponseUserSummary = {
+    items?: UserSummary[];
+    page?: number;
+    pageSize?: number;
+    total?: number;
+  };
+
+  type ResetPasswordRequest = {
+    password: string;
+  };
+
+  type resetUserPasswordParams = {
+    id: string;
   };
 
   type SongDetail = {
@@ -172,5 +219,25 @@ declare namespace API {
     name?: string;
     status?: string;
     mergedIntoId?: string;
+  };
+
+  type updateUserParams = {
+    id: string;
+  };
+
+  type UpdateUserRequest = {
+    displayName: string;
+    status: "ACTIVE" | "DISABLED";
+    roles: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
+  };
+
+  type UserSummary = {
+    id?: string;
+    username?: string;
+    displayName?: string;
+    status?: "ACTIVE" | "DISABLED";
+    roles?: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
+    createdAt?: string;
+    updatedAt?: string;
   };
 }

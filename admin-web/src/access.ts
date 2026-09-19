@@ -1,5 +1,18 @@
-export default function access() {
+import type { InitialState } from './app';
+import { hasEffectiveRole } from './features/auth/types';
+
+export function buildAccess(initialState?: InitialState) {
+  const roles = initialState?.currentUser?.roles ?? [];
+
   return {
-    canViewBaseline: true,
+    isAuthenticated: Boolean(initialState?.currentUser),
+    canSubmit: hasEffectiveRole(roles, 'SUBMITTER'),
+    canReview: hasEffectiveRole(roles, 'REVIEWER'),
+    canAdmin: hasEffectiveRole(roles, 'ADMIN'),
+    canManageUsers: hasEffectiveRole(roles, 'ADMIN'),
   };
+}
+
+export default function access(initialState?: InitialState) {
+  return buildAccess(initialState);
 }

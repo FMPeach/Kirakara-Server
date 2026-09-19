@@ -32,4 +32,12 @@ describe('frontend architecture boundaries', () => {
 
     expect(violations).toEqual([]);
   });
+
+  it('does not persist credentials or session tokens in browser storage', () => {
+    const violations = sourceFiles(sourceRoot)
+      .filter((path) => /\b(?:localStorage|sessionStorage)\b/.test(readFileSync(path, 'utf8')))
+      .map((path) => relative(sourceRoot, path).replaceAll('\\', '/'));
+
+    expect(violations).toEqual([]);
+  });
 });

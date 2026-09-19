@@ -1,6 +1,7 @@
 package org.kirakara.server.artist;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/manage/artists")
+@SecurityRequirement(name = "managementSession")
 public class ArtistController {
 
     private final ArtistQueryService service;

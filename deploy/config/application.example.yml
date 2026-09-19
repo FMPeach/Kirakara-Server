@@ -9,5 +9,17 @@ spring:
 server:
   port: ${KIRAKARA_SERVER_PORT:8080}
 
+kirakara:
+  security:
+    session-cookie-name: ${KIRAKARA_SESSION_COOKIE_NAME:KIRAKARA_SESSION}
+    session-timeout: ${KIRAKARA_SESSION_TIMEOUT:12h}
+    cookie-secure: ${KIRAKARA_COOKIE_SECURE:true}
+    cookie-same-site: ${KIRAKARA_COOKIE_SAME_SITE:Lax}
+    bootstrap-admin:
+      enabled: ${KIRAKARA_BOOTSTRAP_ADMIN_ENABLED:false}
+      username: ${KIRAKARA_BOOTSTRAP_ADMIN_USERNAME:}
+      password: ${KIRAKARA_BOOTSTRAP_ADMIN_PASSWORD:}
+      display-name: ${KIRAKARA_BOOTSTRAP_ADMIN_DISPLAY_NAME:}
+
 # This file contains no credentials. Supply secrets through the deployment
 # environment or the target platform's secret store.

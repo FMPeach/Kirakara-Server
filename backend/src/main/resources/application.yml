@@ -35,6 +35,16 @@ springdoc:
     enabled: false
 
 kirakara:
+  security:
+    session-cookie-name: ${KIRAKARA_SESSION_COOKIE_NAME:KIRAKARA_SESSION}
+    session-timeout: ${KIRAKARA_SESSION_TIMEOUT:12h}
+    cookie-secure: ${KIRAKARA_COOKIE_SECURE:false}
+    cookie-same-site: ${KIRAKARA_COOKIE_SAME_SITE:Lax}
+    bootstrap-admin:
+      enabled: ${KIRAKARA_BOOTSTRAP_ADMIN_ENABLED:false}
+      username: ${KIRAKARA_BOOTSTRAP_ADMIN_USERNAME:}
+      password: ${KIRAKARA_BOOTSTRAP_ADMIN_PASSWORD:}
+      display-name: ${KIRAKARA_BOOTSTRAP_ADMIN_DISPLAY_NAME:}
   catalog-import:
     enabled: false
     source: ""

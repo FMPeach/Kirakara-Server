@@ -1,6 +1,7 @@
 package org.kirakara.server.song;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/manage/songs")
+@SecurityRequirement(name = "managementSession")
 public class SongController {
 
     private final SongQueryService service;

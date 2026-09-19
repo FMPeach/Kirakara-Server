@@ -1,6 +1,7 @@
 package org.kirakara.server.tag;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.kirakara.server.common.api.PageResponse;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/manage/tags")
+@SecurityRequirement(name = "managementSession")
 public class TagController {
 
     private final TagQueryService service;
