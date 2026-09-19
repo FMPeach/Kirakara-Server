@@ -4,6 +4,7 @@
 // API 唯一标识：
 import * as userAdminController from "./userAdminController";
 import * as tagController from "./tagController";
+import * as submissionController from "./submissionController";
 import * as categoryController from "./categoryController";
 import * as authController from "./authController";
 import * as artistController from "./artistController";
@@ -13,6 +14,7 @@ import * as auditLogController from "./auditLogController";
 export default {
   userAdminController,
   tagController,
+  submissionController,
   categoryController,
   authController,
   artistController,

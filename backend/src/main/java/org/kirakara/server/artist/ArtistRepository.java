@@ -4,6 +4,7 @@ import static org.kirakara.server.common.jdbc.JdbcArrays.idStrings;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.kirakara.server.common.api.PageResponse;
 import org.kirakara.server.common.text.SearchNormalizer;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -198,6 +199,21 @@ public class ArtistRepository {
                         resultSet.getString("match_type"),
                         resultSet.getString("matched_text")))
                 .list();
+    }
+
+    public long countActiveByIds(Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return jdbcClient.sql("""
+                SELECT count(*)
+                FROM artists
+                WHERE id IN (:ids)
+                  AND status = 'ACTIVE'
+                """)
+                .param("ids", ids)
+                .query(Long.class)
+                .single();
     }
 
     public long create(

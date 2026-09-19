@@ -87,6 +87,10 @@ public class SecurityConfiguration {
                                 .authenticated()
                         .requestMatchers("/api/manage/users/**").hasRole("ADMIN")
                         .requestMatchers(
+                                "/api/manage/submissions",
+                                "/api/manage/submissions/**")
+                                .hasRole("SUBMITTER")
+                        .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/manage/audit-logs/**",
                                 "/api/manage/tags/*/merge-preview")

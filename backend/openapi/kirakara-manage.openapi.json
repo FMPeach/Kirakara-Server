@@ -311,6 +311,202 @@
         ]
       }
     },
+    "/api/manage/submissions": {
+      "get": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "分页读取当前用户的投稿",
+        "operationId": "listMySubmissions",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW_SONG",
+                "EDIT_METADATA",
+                "REPLACE_MEDIA"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "SUBMITTED",
+                "REVIEWING",
+                "APPROVED",
+                "REJECTED",
+                "PUBLISHED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseSubmissionSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "创建投稿草稿",
+        "operationId": "createSubmission",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/submissions/{id}/submit": {
+      "post": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "完成服务端校验并提交审核",
+        "operationId": "submitSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/submissions/{id}/match-artists": {
+      "post": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "根据已保存的 artistLine 重新生成自动歌手匹配",
+        "operationId": "matchSubmissionArtists",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistMatchResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/categories": {
       "get": {
         "tags": [
@@ -684,6 +880,88 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/TagDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/submissions/{id}": {
+      "get": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "读取投稿草稿或已提交内容",
+        "operationId": "getSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "保存投稿草稿",
+        "operationId": "updateSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
                 }
               }
             }
@@ -1452,6 +1730,315 @@
           "targetId"
         ]
       },
+      "SubmissionCreateRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "NEW_SONG",
+              "EDIT_METADATA",
+              "REPLACE_MEDIA"
+            ]
+          },
+          "targetSongId": {
+            "type": "string",
+            "pattern": "[1-9][0-9]*"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "SubmissionArtistView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "display": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchSource": {
+            "type": "string"
+          },
+          "matchScore": {
+            "type": "number"
+          }
+        }
+      },
+      "SubmissionCategoryView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmissionDetail": {
+        "type": "object",
+        "properties": {
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionSummary"
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionArtistView"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionCategoryView"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionTagView"
+            }
+          },
+          "searchHints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionFileView"
+            }
+          },
+          "validation": {
+            "$ref": "#/components/schemas/SubmissionValidation"
+          }
+        }
+      },
+      "SubmissionFileView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "originalFilename": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmissionSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "submitterId": {
+            "type": "string"
+          },
+          "submitterName": {
+            "type": "string"
+          },
+          "targetSongId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artistLine": {
+            "type": "string"
+          },
+          "primaryArtistId": {
+            "type": "string"
+          },
+          "coverColor": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submitterMessage": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubmissionTagView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedText": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SubmissionValidation": {
+        "type": "object",
+        "properties": {
+          "validForSubmit": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionValidationIssue"
+            }
+          },
+          "unmatchedArtistKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pendingTagNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingResourceTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SubmissionValidationIssue": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtistKeywordMatch": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "recommendedArtistId": {
+            "type": "string"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistSuggestion"
+            }
+          }
+        }
+      },
+      "ArtistMatchResult": {
+        "type": "object",
+        "properties": {
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionDetail"
+          },
+          "keywordMatches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistKeywordMatch"
+            }
+          }
+        }
+      },
+      "ArtistSuggestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "matchType": {
+            "type": "string"
+          },
+          "matchedText": {
+            "type": "string"
+          }
+        }
+      },
       "CategoryMutationRequest": {
         "type": "object",
         "properties": {
@@ -1732,6 +2319,146 @@
           "status"
         ]
       },
+      "SubmissionArtistInput": {
+        "type": "object",
+        "properties": {
+          "artistId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[1-9][0-9]*"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "display": {
+            "type": "boolean"
+          },
+          "matchSource": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "USER",
+              "REVIEWER"
+            ]
+          },
+          "matchScore": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0
+          }
+        },
+        "required": [
+          "artistId",
+          "matchSource",
+          "role"
+        ]
+      },
+      "SubmissionDraftRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "artistLine": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "primaryArtistId": {
+            "type": "string",
+            "pattern": "[1-9][0-9]*"
+          },
+          "coverColor": {
+            "type": "string",
+            "pattern": "[0-9A-Fa-f]{6}"
+          },
+          "submitterMessage": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionArtistInput"
+            },
+            "maxItems": 30,
+            "minItems": 0
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionTagInput"
+            },
+            "maxItems": 10,
+            "minItems": 0
+          },
+          "searchHints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 0,
+              "pattern": "^[^\\p{Cc}]*$"
+            },
+            "maxItems": 50,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "artistLine",
+          "artists",
+          "categoryIds",
+          "searchHints",
+          "tags",
+          "title"
+        ]
+      },
+      "SubmissionTagInput": {
+        "type": "object",
+        "properties": {
+          "tagId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[1-9][0-9]*"
+          },
+          "submittedText": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "MATCHED",
+              "NEW_PENDING",
+              "MERGED",
+              "REJECTED"
+            ]
+          }
+        },
+        "required": [
+          "resolution",
+          "submittedText",
+          "tagId"
+        ]
+      },
       "PageResponseUserSummary": {
         "type": "object",
         "description": "通用分页响应；前端组件在适配层转换，不反向约束 Java API",
@@ -1896,6 +2623,33 @@
           "time": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PageResponseSubmissionSummary": {
+        "type": "object",
+        "description": "通用分页响应；前端组件在适配层转换，不反向约束 Java API",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "example": 20
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 136
           }
         }
       },
@@ -2220,29 +2974,6 @@
             "type": "integer",
             "format": "int64",
             "example": 136
-          }
-        }
-      },
-      "ArtistSuggestion": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "matchType": {
-            "type": "string"
-          },
-          "matchedText": {
-            "type": "string"
           }
         }
       }

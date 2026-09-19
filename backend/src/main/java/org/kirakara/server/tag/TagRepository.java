@@ -176,6 +176,23 @@ public class TagRepository {
                 .list();
     }
 
+    public List<TagView> findByIds(Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient.sql("""
+                SELECT
+                """ + VIEW_COLUMNS + """
+                FROM tags t
+                LEFT JOIN tags merged ON merged.id = t.merged_into_id
+                WHERE t.id IN (:ids)
+                ORDER BY t.id
+                """)
+                .param("ids", ids)
+                .query((resultSet, rowNumber) -> mapView(resultSet))
+                .list();
+    }
+
     public long create(
             String name,
             String normalizedName,

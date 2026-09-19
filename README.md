@@ -12,6 +12,6 @@ Kirakara 公益服务器源码。当前实现以 [plan.md](plan.md) 为唯一架
 本项目不会向 Kirakara App 提供动态曲库查询 API。App 读取 NGINX 下固定的
 `/catalog/artists.json`、`songs.json`、`categories.json` 和 `rankings.json`。
 
-Phase 0-3 的环境准备、首个管理员初始化、数据导入、目录管理、构建和验证命令见
+Phase 0-4 的环境准备、首个管理员初始化、数据导入、目录管理、投稿草稿、构建和验证命令见
 [docs/development.md](docs/development.md)。前后端可替换边界见
 [docs/architecture-baseline.md](docs/architecture-baseline.md)。

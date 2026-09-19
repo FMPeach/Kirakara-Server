@@ -24,6 +24,17 @@ declare namespace API {
     aliases?: ArtistAliasView[];
   };
 
+  type ArtistKeywordMatch = {
+    keyword?: string;
+    recommendedArtistId?: string;
+    suggestions?: ArtistSuggestion[];
+  };
+
+  type ArtistMatchResult = {
+    submission?: SubmissionDetail;
+    keywordMatches?: ArtistKeywordMatch[];
+  };
+
   type ArtistMutationRequest = {
     name: string;
     type: string;
@@ -142,6 +153,10 @@ declare namespace API {
     id: string;
   };
 
+  type getSubmissionParams = {
+    id: string;
+  };
+
   type getTagParams = {
     id: string;
   };
@@ -164,6 +179,20 @@ declare namespace API {
   type listCategoriesParams = {
     q?: string;
     type?: string;
+    page?: number;
+    pageSize?: number;
+  };
+
+  type listMySubmissionsParams = {
+    q?: string;
+    type?: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA";
+    status?:
+      | "DRAFT"
+      | "SUBMITTED"
+      | "REVIEWING"
+      | "APPROVED"
+      | "REJECTED"
+      | "PUBLISHED";
     page?: number;
     pageSize?: number;
   };
@@ -195,6 +224,10 @@ declare namespace API {
     password: string;
   };
 
+  type matchSubmissionArtistsParams = {
+    id: string;
+  };
+
   type mergeTagParams = {
     id: string;
   };
@@ -222,6 +255,13 @@ declare namespace API {
 
   type PageResponseSongSummary = {
     items?: SongSummary[];
+    page?: number;
+    pageSize?: number;
+    total?: number;
+  };
+
+  type PageResponseSubmissionSummary = {
+    items?: SubmissionSummary[];
     page?: number;
     pageSize?: number;
     total?: number;
@@ -280,6 +320,119 @@ declare namespace API {
     coverColor?: string;
     status?: string;
     playCount?: number;
+  };
+
+  type SubmissionArtistInput = {
+    artistId: string;
+    role: string;
+    display?: boolean;
+    matchSource: "AUTO" | "USER" | "REVIEWER";
+    matchScore?: number;
+  };
+
+  type SubmissionArtistView = {
+    id?: string;
+    name?: string;
+    role?: string;
+    display?: boolean;
+    order?: number;
+    matchSource?: string;
+    matchScore?: number;
+  };
+
+  type SubmissionCategoryView = {
+    id?: string;
+    name?: string;
+    status?: string;
+  };
+
+  type SubmissionCreateRequest = {
+    type: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA";
+    targetSongId?: string;
+  };
+
+  type SubmissionDetail = {
+    submission?: SubmissionSummary;
+    artists?: SubmissionArtistView[];
+    categories?: SubmissionCategoryView[];
+    tags?: SubmissionTagView[];
+    searchHints?: string[];
+    files?: SubmissionFileView[];
+    validation?: SubmissionValidation;
+  };
+
+  type SubmissionDraftRequest = {
+    title: string;
+    artistLine: string;
+    primaryArtistId?: string;
+    coverColor?: string;
+    submitterMessage?: string;
+    artists: SubmissionArtistInput[];
+    categoryIds: string[];
+    tags: SubmissionTagInput[];
+    searchHints: string[];
+  };
+
+  type SubmissionFileView = {
+    id?: string;
+    type?: string;
+    provider?: string;
+    uri?: string;
+    originalFilename?: string;
+    size?: number;
+    sha256?: string;
+    state?: string;
+  };
+
+  type SubmissionSummary = {
+    id?: string;
+    submitterId?: string;
+    submitterName?: string;
+    targetSongId?: string;
+    type?: string;
+    title?: string;
+    artistLine?: string;
+    primaryArtistId?: string;
+    coverColor?: string;
+    status?: string;
+    submitterMessage?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    submittedAt?: string;
+  };
+
+  type SubmissionTagInput = {
+    tagId: string;
+    submittedText: string;
+    resolution: "MATCHED" | "NEW_PENDING" | "MERGED" | "REJECTED";
+  };
+
+  type SubmissionTagView = {
+    id?: string;
+    name?: string;
+    status?: string;
+    submittedText?: string;
+    resolution?: string;
+    order?: number;
+  };
+
+  type SubmissionValidation = {
+    validForSubmit?: boolean;
+    issues?: SubmissionValidationIssue[];
+    unmatchedArtistKeywords?: string[];
+    pendingTagNames?: string[];
+    missingResourceTypes?: string[];
+  };
+
+  type SubmissionValidationIssue = {
+    level?: string;
+    code?: string;
+    field?: string;
+    message?: string;
+  };
+
+  type submitSubmissionParams = {
+    id: string;
   };
 
   type suggestArtistsParams = {
@@ -353,6 +506,10 @@ declare namespace API {
   };
 
   type updateCategoryParams = {
+    id: string;
+  };
+
+  type updateSubmissionParams = {
     id: string;
   };
 

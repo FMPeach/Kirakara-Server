@@ -12,6 +12,20 @@ export default [
     component: './Baseline',
   },
   {
+    path: '/submissions',
+    name: '我的投稿',
+    icon: 'FormOutlined',
+    access: 'canSubmit',
+    component: './Submissions',
+  },
+  {
+    path: '/submissions/:id',
+    name: '编辑投稿',
+    access: 'canSubmit',
+    hideInMenu: true,
+    component: './SubmissionEditor',
+  },
+  {
     path: '/catalog',
     name: '目录管理',
     icon: 'DatabaseOutlined',
