@@ -157,6 +157,261 @@
         ]
       }
     },
+    "/api/manage/tags": {
+      "get": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "分页读取标签",
+        "operationId": "listTags",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "PENDING",
+                "MERGED",
+                "DISABLED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseTagView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "创建标签；非管理员只能创建待审核标签",
+        "operationId": "createTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagMutationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/tags/{id}/merge": {
+      "post": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "将标签及歌曲关联合并到启用标签",
+        "operationId": "mergeTag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/categories": {
+      "get": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "分页读取分类",
+        "operationId": "listCategories",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseCategoryView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "创建歌曲分类或歌手分组",
+        "operationId": "createCategory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryMutationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/auth/logout": {
       "post": {
         "tags": [
@@ -207,6 +462,111 @@
         }
       }
     },
+    "/api/manage/artists": {
+      "get": {
+        "tags": [
+          "artist-controller"
+        ],
+        "summary": "分页读取歌手",
+        "operationId": "listArtists",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "DISABLED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseArtistSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "artist-controller"
+        ],
+        "summary": "创建歌手及其别名",
+        "operationId": "createArtist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistMutationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/users/{id}": {
       "patch": {
         "tags": [
@@ -254,50 +614,290 @@
         ]
       }
     },
-    "/api/manage/tags": {
+    "/api/manage/tags/{id}": {
       "get": {
         "tags": [
           "tag-controller"
         ],
-        "summary": "分页读取标签",
-        "operationId": "listTags",
+        "summary": "读取标签及其别名",
+        "operationId": "getTag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "更新、批准或停用标签",
+        "operationId": "updateTag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagMutationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/categories/{id}": {
+      "patch": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "更新歌曲分类或歌手分组",
+        "operationId": "updateCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryMutationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/artists/{id}": {
+      "get": {
+        "tags": [
+          "artist-controller"
+        ],
+        "summary": "读取歌手详情",
+        "operationId": "getArtist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "artist-controller"
+        ],
+        "summary": "更新歌手及其别名",
+        "operationId": "updateArtist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistMutationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/tags/{id}/merge-preview": {
+      "get": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "预览标签合并影响范围",
+        "operationId": "previewTagMerge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagMergePreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/tags/suggest": {
+      "get": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "按标准名和别名建议标签",
+        "operationId": "suggestTags",
         "parameters": [
           {
             "name": "q",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 0
             }
           },
           {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
+            "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 1,
-              "minimum": 1
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20,
-              "maximum": 100,
+              "default": 10,
+              "maximum": 20,
               "minimum": 1
             }
           }
@@ -308,7 +908,10 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageResponseTagView"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagSuggestion"
+                  }
                 }
               }
             }
@@ -465,73 +1068,6 @@
         ]
       }
     },
-    "/api/manage/categories": {
-      "get": {
-        "tags": [
-          "category-controller"
-        ],
-        "summary": "分页读取分类",
-        "operationId": "listCategories",
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1,
-              "minimum": 1
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageResponseCategoryView"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "managementSession": []
-          }
-        ]
-      }
-    },
     "/api/manage/auth/me": {
       "get": {
         "tags": [
@@ -579,16 +1115,32 @@
         }
       }
     },
-    "/api/manage/artists": {
+    "/api/manage/audit-logs": {
       "get": {
         "tags": [
-          "artist-controller"
+          "audit-log-controller"
         ],
-        "summary": "分页读取歌手",
-        "operationId": "listArtists",
+        "summary": "分页读取目录管理审计日志",
+        "operationId": "listAuditLogs",
         "parameters": [
           {
             "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
             "in": "query",
             "required": false,
             "schema": {
@@ -625,7 +1177,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageResponseArtistSummary"
+                  "$ref": "#/components/schemas/PageResponseAuditLogView"
                 }
               }
             }
@@ -638,21 +1190,34 @@
         ]
       }
     },
-    "/api/manage/artists/{id}": {
+    "/api/manage/artists/suggest": {
       "get": {
         "tags": [
           "artist-controller"
         ],
-        "summary": "读取歌手详情",
-        "operationId": "getArtist",
+        "summary": "按标准名和别名建议歌手",
+        "operationId": "suggestArtists",
         "parameters": [
           {
-            "name": "id",
-            "in": "path",
+            "name": "q",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "[1-9][0-9]*"
+              "maxLength": 200,
+              "minLength": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10,
+              "maximum": 20,
+              "minimum": 1
             }
           }
         ],
@@ -662,7 +1227,10 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArtistDetail"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArtistSuggestion"
+                  }
                 }
               }
             }
@@ -775,6 +1343,181 @@
           "password"
         ]
       },
+      "TagAliasInput": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          }
+        },
+        "required": [
+          "alias"
+        ]
+      },
+      "TagMutationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PENDING",
+              "MERGED",
+              "DISABLED"
+            ]
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagAliasInput"
+            },
+            "maxItems": 50,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "aliases",
+          "name",
+          "status"
+        ]
+      },
+      "TagAliasView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "string"
+          }
+        }
+      },
+      "TagDetail": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "$ref": "#/components/schemas/TagView"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagAliasView"
+            }
+          }
+        }
+      },
+      "TagView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "mergedIntoId": {
+            "type": "string"
+          },
+          "mergedIntoName": {
+            "type": "string"
+          },
+          "usageCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TagMergeRequest": {
+        "type": "object",
+        "properties": {
+          "targetId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[1-9][0-9]*"
+          }
+        },
+        "required": [
+          "targetId"
+        ]
+      },
+      "CategoryMutationRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "song|artist"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "type"
+        ]
+      },
+      "CategoryView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "usageCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "properties": {
@@ -817,6 +1560,139 @@
                 "REVIEWER",
                 "ADMIN"
               ]
+            }
+          }
+        }
+      },
+      "ArtistAliasInput": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "alias"
+        ]
+      },
+      "ArtistMutationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "avatarUri": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistAliasInput"
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            },
+            "maxItems": 100,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "aliases",
+          "categoryIds",
+          "name",
+          "status",
+          "type"
+        ]
+      },
+      "ArtistAliasView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtistDetail": {
+        "type": "object",
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/ArtistSummary"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistAliasView"
+            }
+          }
+        }
+      },
+      "ArtistSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "avatarUri": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -910,7 +1786,34 @@
           }
         }
       },
-      "TagView": {
+      "TagMergePreview": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/TagView"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TagView"
+          },
+          "sourceSongCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetSongCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overlappingSongCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "movedSongCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TagSuggestion": {
         "type": "object",
         "properties": {
           "id": {
@@ -922,7 +1825,10 @@
           "status": {
             "type": "string"
           },
-          "mergedIntoId": {
+          "matchType": {
+            "type": "string"
+          },
+          "matchedText": {
             "type": "string"
           }
         }
@@ -1189,30 +2095,6 @@
           }
         }
       },
-      "CategoryView": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "note": {
-            "type": "string"
-          },
-          "order": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "status": {
-            "type": "string"
-          }
-        }
-      },
       "PageResponseCategoryView": {
         "type": "object",
         "description": "通用分页响应；前端组件在适配层转换，不反向约束 Java API",
@@ -1254,32 +2136,63 @@
           }
         }
       },
-      "ArtistSummary": {
+      "AuditLogView": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
-          "name": {
+          "actorUserId": {
             "type": "string"
           },
-          "type": {
+          "actorUsername": {
             "type": "string"
           },
-          "note": {
+          "actorDisplayName": {
             "type": "string"
           },
-          "avatarUri": {
+          "action": {
             "type": "string"
           },
-          "status": {
+          "entityType": {
             "type": "string"
           },
-          "categoryIds": {
+          "entityId": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageResponseAuditLogView": {
+        "type": "object",
+        "description": "通用分页响应；前端组件在适配层转换，不反向约束 Java API",
+        "properties": {
+          "items": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AuditLogView"
             }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "example": 20
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 136
           }
         }
       },
@@ -1310,31 +2223,26 @@
           }
         }
       },
-      "Alias": {
+      "ArtistSuggestion": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
-          "alias": {
+          "name": {
             "type": "string"
           },
-          "language": {
+          "type": {
             "type": "string"
-          }
-        }
-      },
-      "ArtistDetail": {
-        "type": "object",
-        "properties": {
-          "artist": {
-            "$ref": "#/components/schemas/ArtistSummary"
           },
-          "aliases": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Alias"
-            }
+          "status": {
+            "type": "string"
+          },
+          "matchType": {
+            "type": "string"
+          },
+          "matchedText": {
+            "type": "string"
           }
         }
       }

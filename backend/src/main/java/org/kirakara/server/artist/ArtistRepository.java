@@ -29,17 +29,28 @@ public class ArtistRepository {
     }
 
     public PageResponse<ArtistSummary> findPage(String query, int page, int pageSize) {
+        return findPage(query, null, page, pageSize);
+    }
+
+    public PageResponse<ArtistSummary> findPage(
+            String query, ArtistStatus status, int page, int pageSize) {
         boolean searching = query != null && !query.isBlank();
-        String where = searching
-                ? """
-                  WHERE a.normalized_name LIKE :pattern ESCAPE '\\'
-                     OR EXISTS (
+        StringBuilder where = new StringBuilder(" WHERE 1 = 1\n");
+        if (searching) {
+            where.append("""
+                   AND (
+                       a.normalized_name LIKE :pattern ESCAPE '\\'
+                       OR EXISTS (
                          SELECT 1 FROM artist_aliases aa
                          WHERE aa.artist_id = a.id
                            AND aa.normalized_alias LIKE :pattern ESCAPE '\\'
-                     )
-                  """
-                : "";
+                       )
+                   )
+                  """);
+        }
+        if (status != null) {
+            where.append(" AND a.status = :status\n");
+        }
 
         JdbcClient.StatementSpec count = jdbcClient.sql("SELECT count(*) FROM artists a " + where);
         JdbcClient.StatementSpec rows = jdbcClient.sql("""
@@ -52,6 +63,10 @@ public class ArtistRepository {
             String pattern = SearchNormalizer.containsPattern(query);
             count = count.param("pattern", pattern);
             rows = rows.param("pattern", pattern);
+        }
+        if (status != null) {
+            count = count.param("status", status.name());
+            rows = rows.param("status", status.name());
         }
 
         long total = count.query(Long.class).single();
@@ -104,5 +119,173 @@ public class ArtistRepository {
                         resultSet.getString("language")))
                 .list();
         return Optional.of(new ArtistDetail(artist.get(), aliases));
+    }
+
+    public Optional<ArtistSummary> lockSummary(long id) {
+        return jdbcClient.sql("""
+                SELECT a.id, a.name, a.type, a.note, a.avatar_uri, a.status,
+                """ + CATEGORY_IDS + """
+                FROM artists a
+                WHERE a.id = :id
+                FOR UPDATE OF a
+                """)
+                .param("id", id)
+                .query((resultSet, rowNumber) -> new ArtistSummary(
+                        Long.toString(resultSet.getLong("id")),
+                        resultSet.getString("name"),
+                        resultSet.getString("type"),
+                        resultSet.getString("note"),
+                        resultSet.getString("avatar_uri"),
+                        resultSet.getString("status"),
+                        idStrings(resultSet, "category_ids")))
+                .optional();
+    }
+
+    public List<ArtistSuggestion> findSuggestions(String query, int limit) {
+        String normalized = SearchNormalizer.normalize(query);
+        return jdbcClient.sql("""
+                WITH candidates AS (
+                    SELECT a.id, a.name, a.type, a.status, a.name AS matched_text,
+                           CASE
+                               WHEN a.normalized_name = :normalized THEN 0
+                               WHEN a.normalized_name LIKE :prefix ESCAPE '\\' THEN 2
+                               ELSE 4
+                           END AS match_rank,
+                           CASE
+                               WHEN a.normalized_name = :normalized THEN 'NAME_EXACT'
+                               WHEN a.normalized_name LIKE :prefix ESCAPE '\\' THEN 'NAME_PREFIX'
+                               ELSE 'NAME_CONTAINS'
+                           END AS match_type
+                    FROM artists a
+                    WHERE a.status = 'ACTIVE'
+                      AND a.normalized_name LIKE :contains ESCAPE '\\'
+                    UNION ALL
+                    SELECT a.id, a.name, a.type, a.status, aa.alias AS matched_text,
+                           CASE
+                               WHEN aa.normalized_alias = :normalized THEN 1
+                               WHEN aa.normalized_alias LIKE :prefix ESCAPE '\\' THEN 3
+                               ELSE 5
+                           END AS match_rank,
+                           CASE
+                               WHEN aa.normalized_alias = :normalized THEN 'ALIAS_EXACT'
+                               WHEN aa.normalized_alias LIKE :prefix ESCAPE '\\' THEN 'ALIAS_PREFIX'
+                               ELSE 'ALIAS_CONTAINS'
+                           END AS match_type
+                    FROM artist_aliases aa
+                    JOIN artists a ON a.id = aa.artist_id
+                    WHERE a.status = 'ACTIVE'
+                      AND aa.normalized_alias LIKE :contains ESCAPE '\\'
+                ), best AS (
+                    SELECT DISTINCT ON (id)
+                           id, name, type, status, matched_text, match_rank, match_type
+                    FROM candidates
+                    ORDER BY id, match_rank, length(matched_text), matched_text
+                )
+                SELECT id, name, type, status, matched_text, match_type
+                FROM best
+                ORDER BY match_rank, lower(name), id
+                LIMIT :limit
+                """)
+                .param("normalized", normalized)
+                .param("prefix", SearchNormalizer.prefixPattern(query))
+                .param("contains", SearchNormalizer.containsPattern(query))
+                .param("limit", limit)
+                .query((resultSet, rowNumber) -> new ArtistSuggestion(
+                        Long.toString(resultSet.getLong("id")),
+                        resultSet.getString("name"),
+                        resultSet.getString("type"),
+                        resultSet.getString("status"),
+                        resultSet.getString("match_type"),
+                        resultSet.getString("matched_text")))
+                .list();
+    }
+
+    public long create(
+            String name,
+            String normalizedName,
+            String type,
+            String note,
+            String avatarUri,
+            ArtistStatus status) {
+        return jdbcClient.sql("""
+                INSERT INTO artists (
+                    name, normalized_name, type, note, avatar_uri, status
+                ) VALUES (
+                    :name, :normalizedName, :type, :note, :avatarUri, :status
+                )
+                RETURNING id
+                """)
+                .param("name", name)
+                .param("normalizedName", normalizedName)
+                .param("type", type)
+                .param("note", note)
+                .param("avatarUri", avatarUri)
+                .param("status", status.name())
+                .query(Long.class)
+                .single();
+    }
+
+    public void update(
+            long id,
+            String name,
+            String normalizedName,
+            String type,
+            String note,
+            String avatarUri,
+            ArtistStatus status) {
+        jdbcClient.sql("""
+                UPDATE artists
+                SET name = :name,
+                    normalized_name = :normalizedName,
+                    type = :type,
+                    note = :note,
+                    avatar_uri = :avatarUri,
+                    status = :status,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+                """)
+                .param("id", id)
+                .param("name", name)
+                .param("normalizedName", normalizedName)
+                .param("type", type)
+                .param("note", note)
+                .param("avatarUri", avatarUri)
+                .param("status", status.name())
+                .update();
+    }
+
+    public void replaceAliases(long artistId, List<ArtistAliasInput> aliases) {
+        jdbcClient.sql("DELETE FROM artist_aliases WHERE artist_id = :artistId")
+                .param("artistId", artistId)
+                .update();
+        for (ArtistAliasInput alias : aliases) {
+            jdbcClient.sql("""
+                    INSERT INTO artist_aliases (
+                        artist_id, alias, normalized_alias, language
+                    ) VALUES (
+                        :artistId, :alias, :normalizedAlias, :language
+                    )
+                    """)
+                    .param("artistId", artistId)
+                    .param("alias", alias.alias())
+                    .param("normalizedAlias", SearchNormalizer.normalize(alias.alias()))
+                    .param("language", alias.language())
+                    .update();
+        }
+    }
+
+    public void replaceCategories(long artistId, List<Long> categoryIds) {
+        jdbcClient.sql("DELETE FROM artist_categories WHERE artist_id = :artistId")
+                .param("artistId", artistId)
+                .update();
+        for (long categoryId : categoryIds) {
+            jdbcClient.sql("""
+                    INSERT INTO artist_categories (artist_id, category_id)
+                    VALUES (:artistId, :categoryId)
+                    """)
+                    .param("artistId", artistId)
+                    .param("categoryId", categoryId)
+                    .update();
+        }
     }
 }

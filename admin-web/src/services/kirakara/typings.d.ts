@@ -1,10 +1,4 @@
 declare namespace API {
-  type Alias = {
-    id?: string;
-    alias?: string;
-    language?: string;
-  };
-
   type ApiErrorResponse = {
     timestamp?: string;
     status?: number;
@@ -14,9 +8,30 @@ declare namespace API {
     violations?: FieldViolation[];
   };
 
+  type ArtistAliasInput = {
+    alias: string;
+    language?: string;
+  };
+
+  type ArtistAliasView = {
+    id?: string;
+    alias?: string;
+    language?: string;
+  };
+
   type ArtistDetail = {
     artist?: ArtistSummary;
-    aliases?: Alias[];
+    aliases?: ArtistAliasView[];
+  };
+
+  type ArtistMutationRequest = {
+    name: string;
+    type: string;
+    note?: string;
+    avatarUri?: string;
+    status: "ACTIVE" | "DISABLED";
+    aliases: ArtistAliasInput[];
+    categoryIds: string[];
   };
 
   type ArtistRef = {
@@ -24,6 +39,15 @@ declare namespace API {
     role?: string;
     display?: boolean;
     order?: number;
+  };
+
+  type ArtistSuggestion = {
+    id?: string;
+    name?: string;
+    type?: string;
+    status?: string;
+    matchType?: string;
+    matchedText?: string;
   };
 
   type ArtistSummary = {
@@ -47,6 +71,26 @@ declare namespace API {
     state?: string;
   };
 
+  type AuditLogView = {
+    id?: string;
+    actorUserId?: string;
+    actorUsername?: string;
+    actorDisplayName?: string;
+    action?: string;
+    entityType?: string;
+    entityId?: string;
+    summary?: string;
+    createdAt?: string;
+  };
+
+  type CategoryMutationRequest = {
+    type: string;
+    name: string;
+    note?: string;
+    order?: number;
+    status: "ACTIVE" | "DISABLED";
+  };
+
   type CategoryView = {
     id?: string;
     type?: string;
@@ -54,6 +98,7 @@ declare namespace API {
     note?: string;
     order?: number;
     status?: string;
+    usageCount?: number;
   };
 
   type CreateUserRequest = {
@@ -97,8 +142,21 @@ declare namespace API {
     id: string;
   };
 
+  type getTagParams = {
+    id: string;
+  };
+
   type listArtistsParams = {
     q?: string;
+    status?: "ACTIVE" | "DISABLED";
+    page?: number;
+    pageSize?: number;
+  };
+
+  type listAuditLogsParams = {
+    q?: string;
+    action?: string;
+    entityType?: string;
     page?: number;
     pageSize?: number;
   };
@@ -120,7 +178,7 @@ declare namespace API {
 
   type listTagsParams = {
     q?: string;
-    status?: string;
+    status?: "ACTIVE" | "PENDING" | "MERGED" | "DISABLED";
     page?: number;
     pageSize?: number;
   };
@@ -137,8 +195,19 @@ declare namespace API {
     password: string;
   };
 
+  type mergeTagParams = {
+    id: string;
+  };
+
   type PageResponseArtistSummary = {
     items?: ArtistSummary[];
+    page?: number;
+    pageSize?: number;
+    total?: number;
+  };
+
+  type PageResponseAuditLogView = {
+    items?: AuditLogView[];
     page?: number;
     pageSize?: number;
     total?: number;
@@ -170,6 +239,11 @@ declare namespace API {
     page?: number;
     pageSize?: number;
     total?: number;
+  };
+
+  type previewTagMergeParams = {
+    id: string;
+    targetId: string;
   };
 
   type ResetPasswordRequest = {
@@ -208,10 +282,61 @@ declare namespace API {
     playCount?: number;
   };
 
+  type suggestArtistsParams = {
+    q: string;
+    limit?: number;
+  };
+
+  type suggestTagsParams = {
+    q: string;
+    limit?: number;
+  };
+
   type SystemStatusResponse = {
     service?: string;
     status?: string;
     time?: string;
+  };
+
+  type TagAliasInput = {
+    alias: string;
+  };
+
+  type TagAliasView = {
+    id?: string;
+    alias?: string;
+  };
+
+  type TagDetail = {
+    tag?: TagView;
+    aliases?: TagAliasView[];
+  };
+
+  type TagMergePreview = {
+    source?: TagView;
+    target?: TagView;
+    sourceSongCount?: number;
+    targetSongCount?: number;
+    overlappingSongCount?: number;
+    movedSongCount?: number;
+  };
+
+  type TagMergeRequest = {
+    targetId: string;
+  };
+
+  type TagMutationRequest = {
+    name: string;
+    status: "ACTIVE" | "PENDING" | "MERGED" | "DISABLED";
+    aliases: TagAliasInput[];
+  };
+
+  type TagSuggestion = {
+    id?: string;
+    name?: string;
+    status?: string;
+    matchType?: string;
+    matchedText?: string;
   };
 
   type TagView = {
@@ -219,6 +344,20 @@ declare namespace API {
     name?: string;
     status?: string;
     mergedIntoId?: string;
+    mergedIntoName?: string;
+    usageCount?: number;
+  };
+
+  type updateArtistParams = {
+    id: string;
+  };
+
+  type updateCategoryParams = {
+    id: string;
+  };
+
+  type updateTagParams = {
+    id: string;
   };
 
   type updateUserParams = {

@@ -1,0 +1,398 @@
+package org.kirakara.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.kirakara.server.artist.ArtistAliasInput;
+import org.kirakara.server.artist.ArtistMutationRequest;
+import org.kirakara.server.artist.ArtistStatus;
+import org.kirakara.server.auth.LoginRequest;
+import org.kirakara.server.auth.Role;
+import org.kirakara.server.auth.UserAdminService;
+import org.kirakara.server.category.CategoryMutationRequest;
+import org.kirakara.server.category.CategoryStatus;
+import org.kirakara.server.tag.TagAliasInput;
+import org.kirakara.server.tag.TagMergeRequest;
+import org.kirakara.server.tag.TagMutationRequest;
+import org.kirakara.server.tag.TagStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest(properties = {
+    "kirakara.catalog-import.enabled=false",
+    "kirakara.security.bootstrap-admin.enabled=false",
+    "kirakara.security.cookie-secure=false"
+})
+class CatalogManagementIT {
+
+    private static final String PASSWORD = "phase3-test-password";
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> requiredProperty("test.database.url"));
+        registry.add("spring.datasource.username", () -> requiredProperty("test.database.username"));
+        registry.add("spring.datasource.password", () ->
+                System.getProperty("test.database.password", ""));
+    }
+
+    @Autowired
+    private WebApplicationContext applicationContext;
+
+    @Autowired
+    private UserAdminService userAdminService;
+
+    @Autowired
+    private JdbcClient jdbcClient;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void resetDatabase() {
+        mockMvc = MockMvcBuilders.webAppContextSetup(applicationContext)
+                .apply(springSecurity())
+                .build();
+        jdbcClient.sql("""
+                TRUNCATE TABLE audit_logs, app_users, songs, artists, categories, tags
+                RESTART IDENTITY CASCADE
+                """).update();
+        jdbcClient.sql("""
+                UPDATE catalog_state
+                SET dirty_at = NULL, last_published_at = NULL, last_error = NULL
+                WHERE id = 1
+                """).update();
+        userAdminService.createAccount("submitter", "投稿者", PASSWORD, Set.of(Role.SUBMITTER));
+        userAdminService.createAccount("admin", "管理员", PASSWORD, Set.of(Role.ADMIN));
+    }
+
+    @Test
+    void managesCategoriesAndArtistsAndSuggestsAliasesAfterUnicodeNormalization()
+            throws Exception {
+        LoginSession admin = login("admin");
+        Cookie csrf = csrf(admin.sessionCookie());
+
+        CategoryMutationRequest group = new CategoryMutationRequest(
+                "artist", "虚拟歌手", "用于歌手归类", 10, CategoryStatus.ACTIVE);
+        String categoryId = idFrom(postJson(
+                "/api/manage/categories", group, admin.sessionCookie(), csrf));
+
+        ArtistMutationRequest artist = new ArtistMutationRequest(
+                "初音未来",
+                "virtual_singer",
+                "标准名与别名独立维护",
+                null,
+                ArtistStatus.ACTIVE,
+                List.of(new ArtistAliasInput("Hatsune Miku", "en")),
+                List.of(categoryId));
+        String artistBody = postJson(
+                "/api/manage/artists", artist, admin.sessionCookie(), csrf);
+        String artistId = objectMapper.readTree(artistBody).get("artist").get("id").asString();
+
+        mockMvc.perform(get("/api/manage/artists/suggest")
+                        .cookie(admin.sessionCookie())
+                        .param("q", "Ｈａｔｓｕｎｅ　Ｍｉｋｕ"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(artistId))
+                .andExpect(jsonPath("$[0].name").value("初音未来"))
+                .andExpect(jsonPath("$[0].matchType").value("ALIAS_EXACT"))
+                .andExpect(jsonPath("$[0].matchedText").value("Hatsune Miku"));
+
+        mockMvc.perform(get("/api/manage/artists")
+                        .cookie(admin.sessionCookie())
+                        .param("status", "ACTIVE")
+                        .param("q", "miku"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].categoryIds[0]").value(categoryId));
+
+        ArtistMutationRequest updatedArtist = new ArtistMutationRequest(
+                "初音未来",
+                "vocal_synth",
+                "已通过管理端更新",
+                null,
+                ArtistStatus.ACTIVE,
+                List.of(new ArtistAliasInput("Hatsune Miku", "en")),
+                List.of(categoryId));
+        mockMvc.perform(patch("/api/manage/artists/{id}", artistId)
+                        .cookie(admin.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updatedArtist)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.artist.note").value("已通过管理端更新"));
+
+        CategoryMutationRequest updatedGroup = new CategoryMutationRequest(
+                "artist", "虚拟歌手", "已更新", 11, CategoryStatus.ACTIVE);
+        mockMvc.perform(patch("/api/manage/categories/{id}", categoryId)
+                        .cookie(admin.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updatedGroup)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.order").value(11));
+
+        CategoryMutationRequest duplicate = new CategoryMutationRequest(
+                "artist", "  虚拟歌手  ", null, 20, CategoryStatus.ACTIVE);
+        mockMvc.perform(post("/api/manage/categories")
+                        .cookie(admin.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(duplicate)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("category_duplicate"));
+
+        LoginSession submitter = login("submitter");
+        Cookie submitterCsrf = csrf(submitter.sessionCookie());
+        mockMvc.perform(patch("/api/manage/artists/{id}", artistId)
+                        .cookie(submitter.sessionCookie(), submitterCsrf)
+                        .header("X-XSRF-TOKEN", submitterCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(artist)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("access_denied"));
+
+        assertThat(auditActionCount("ARTIST_CREATED")).isEqualTo(1);
+        assertThat(auditActionCount("ARTIST_UPDATED")).isEqualTo(1);
+        assertThat(auditActionCount("CATEGORY_CREATED")).isEqualTo(1);
+        assertThat(auditActionCount("CATEGORY_UPDATED")).isEqualTo(1);
+        assertThat(catalogDirtyAt()).isNotNull();
+    }
+
+    @Test
+    void createsPendingTagForSubmitterRejectsDuplicatesAndMergesAtomically()
+            throws Exception {
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        String targetId = tagId(
+                new TagMutationRequest(
+                        "Vocaloid",
+                        TagStatus.ACTIVE,
+                        List.of(new TagAliasInput("歌声合成"))),
+                admin,
+                adminCsrf);
+        String sourceId = tagId(
+                new TagMutationRequest(
+                        "ボーカロイド",
+                        TagStatus.ACTIVE,
+                        List.of(new TagAliasInput("VOCAL SYNTH"))),
+                admin,
+                adminCsrf);
+
+        LoginSession submitter = login("submitter");
+        Cookie submitterCsrf = csrf(submitter.sessionCookie());
+        TagMutationRequest pending = new TagMutationRequest(
+                "Future Bass", TagStatus.PENDING, List.of());
+        String pendingId = tagId(pending, submitter, submitterCsrf);
+        mockMvc.perform(get("/api/manage/tags/{id}", pendingId)
+                        .cookie(submitter.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tag.status").value("PENDING"));
+
+        TagMutationRequest disabledPending = new TagMutationRequest(
+                "Future Bass", TagStatus.DISABLED, List.of());
+        mockMvc.perform(patch("/api/manage/tags/{id}", pendingId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(disabledPending)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tag.status").value("DISABLED"));
+
+        TagMutationRequest forbidden = new TagMutationRequest(
+                "管理员标签", TagStatus.ACTIVE, List.of());
+        mockMvc.perform(post("/api/manage/tags")
+                        .cookie(submitter.sessionCookie(), submitterCsrf)
+                        .header("X-XSRF-TOKEN", submitterCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(forbidden)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("tag_status_forbidden"));
+
+        TagMutationRequest normalizedDuplicate = new TagMutationRequest(
+                "  Ｆｕｔｕｒｅ　ＢＡＳＳ ", TagStatus.ACTIVE, List.of());
+        mockMvc.perform(post("/api/manage/tags")
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(normalizedDuplicate)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("tag_duplicate"));
+
+        long songOne = insertSong("仅源标签");
+        long songTwo = insertSong("源和目标标签");
+        linkTag(songOne, sourceId, 0);
+        linkTag(songTwo, sourceId, 0);
+        linkTag(songTwo, targetId, 1);
+
+        mockMvc.perform(get("/api/manage/tags/{id}/merge-preview", sourceId)
+                        .cookie(admin.sessionCookie())
+                        .param("targetId", targetId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceSongCount").value(2))
+                .andExpect(jsonPath("$.targetSongCount").value(1))
+                .andExpect(jsonPath("$.overlappingSongCount").value(1))
+                .andExpect(jsonPath("$.movedSongCount").value(1));
+
+        mockMvc.perform(post("/api/manage/tags/{id}/merge", sourceId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new TagMergeRequest(targetId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tag.id").value(targetId));
+
+        assertThat(jdbcClient.sql("SELECT count(*) FROM song_tags WHERE tag_id = :id")
+                        .param("id", Long.parseLong(sourceId))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql("SELECT count(*) FROM song_tags WHERE tag_id = :id")
+                        .param("id", Long.parseLong(targetId))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+
+        mockMvc.perform(get("/api/manage/tags/suggest")
+                        .cookie(submitter.sessionCookie())
+                        .param("q", "vocal synth"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(targetId))
+                .andExpect(jsonPath("$[0].name").value("Vocaloid"))
+                .andExpect(jsonPath("$[0].matchType").value("ALIAS_EXACT"));
+
+        mockMvc.perform(get("/api/manage/audit-logs")
+                        .cookie(submitter.sessionCookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/manage/audit-logs")
+                        .cookie(admin.sessionCookie())
+                        .param("action", "TAG_MERGED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].entityId").value(sourceId));
+        assertThat(auditActionCount("TAG_CREATED")).isEqualTo(3);
+        assertThat(auditActionCount("TAG_UPDATED")).isEqualTo(1);
+        assertThat(auditActionCount("TAG_MERGED")).isEqualTo(1);
+        assertThat(catalogDirtyAt()).isNotNull();
+    }
+
+    private String postJson(
+            String path, Object body, Cookie session, Cookie csrf) throws Exception {
+        return mockMvc.perform(post(path)
+                        .cookie(session, csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+    }
+
+    private String tagId(
+            TagMutationRequest request, LoginSession session, Cookie csrf) throws Exception {
+        String body = postJson(
+                "/api/manage/tags", request, session.sessionCookie(), csrf);
+        return objectMapper.readTree(body).get("tag").get("id").asString();
+    }
+
+    private String idFrom(String body) throws Exception {
+        return objectMapper.readTree(body).get("id").asString();
+    }
+
+    private long insertSong(String title) {
+        return jdbcClient.sql("""
+                INSERT INTO songs (title, artist_line)
+                VALUES (:title, '')
+                RETURNING id
+                """)
+                .param("title", title)
+                .query(Long.class)
+                .single();
+    }
+
+    private void linkTag(long songId, String tagId, int order) {
+        jdbcClient.sql("""
+                INSERT INTO song_tags (song_id, tag_id, sort_order)
+                VALUES (:songId, :tagId, :sortOrder)
+                """)
+                .param("songId", songId)
+                .param("tagId", Long.parseLong(tagId))
+                .param("sortOrder", order)
+                .update();
+    }
+
+    private long auditActionCount(String action) {
+        return jdbcClient.sql("SELECT count(*) FROM audit_logs WHERE action = :action")
+                .param("action", action)
+                .query(Long.class)
+                .single();
+    }
+
+    private java.time.Instant catalogDirtyAt() {
+        return jdbcClient.sql("SELECT dirty_at FROM catalog_state WHERE id = 1")
+                .query(java.time.Instant.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private LoginSession login(String username) throws Exception {
+        Cookie csrf = csrf(null);
+        var response = mockMvc.perform(post("/api/manage/auth/login")
+                        .cookie(csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest(username, PASSWORD))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        Cookie sessionCookie = response.getCookie("KIRAKARA_SESSION");
+        assertThat(sessionCookie).isNotNull();
+        return new LoginSession(sessionCookie);
+    }
+
+    private Cookie csrf(Cookie sessionCookie) throws Exception {
+        var request = get("/api/manage/auth/csrf");
+        if (sessionCookie != null) {
+            request.cookie(sessionCookie);
+        }
+        var response = mockMvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        Cookie csrf = response.getCookie("XSRF-TOKEN");
+        assertThat(csrf).isNotNull();
+        return csrf;
+    }
+
+    private record LoginSession(Cookie sessionCookie) {
+    }
+
+    private static String requiredProperty(String name) {
+        String value = System.getProperty(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(name + " is required by the migration-test profile");
+        }
+        return value;
+    }
+}

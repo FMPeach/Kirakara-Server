@@ -12,6 +12,40 @@ export default [
     component: './Baseline',
   },
   {
+    path: '/catalog',
+    name: '目录管理',
+    icon: 'DatabaseOutlined',
+    access: 'canManageCatalog',
+    routes: [
+      {
+        path: '/catalog',
+        redirect: '/catalog/artists',
+      },
+      {
+        path: '/catalog/artists',
+        name: '歌手',
+        component: './Artists',
+      },
+      {
+        path: '/catalog/categories',
+        name: '分类',
+        component: './Categories',
+      },
+      {
+        path: '/catalog/tags',
+        name: '标签',
+        component: './Tags',
+      },
+    ],
+  },
+  {
+    path: '/audit-logs',
+    name: '审计日志',
+    icon: 'AuditOutlined',
+    access: 'canViewAuditLogs',
+    component: './AuditLogs',
+  },
+  {
     path: '/users',
     name: '用户与权限',
     icon: 'TeamOutlined',

@@ -4,5 +4,7 @@ public record TagView(
         String id,
         String name,
         String status,
-        String mergedIntoId) {
+        String mergedIntoId,
+        String mergedIntoName,
+        long usageCount) {
 }

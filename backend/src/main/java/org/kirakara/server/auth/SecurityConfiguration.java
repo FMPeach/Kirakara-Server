@@ -88,11 +88,26 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/manage/users/**").hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/manage/audit-logs/**",
+                                "/api/manage/tags/*/merge-preview")
+                                .hasRole("ADMIN")
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/manage/artists/**",
                                 "/api/manage/categories/**",
                                 "/api/manage/tags/**",
                                 "/api/manage/songs/**")
                                 .hasRole("SUBMITTER")
+                        .requestMatchers(HttpMethod.POST, "/api/manage/tags")
+                                .hasRole("SUBMITTER")
+                        .requestMatchers(
+                                "/api/manage/artists",
+                                "/api/manage/artists/**",
+                                "/api/manage/categories",
+                                "/api/manage/categories/**",
+                                "/api/manage/tags",
+                                "/api/manage/tags/**")
+                                .hasRole("ADMIN")
                         .requestMatchers("/api/manage/**").denyAll()
                         .anyRequest().denyAll())
                 .addFilterBefore(sessionAuthenticationFilter, AnonymousAuthenticationFilter.class);

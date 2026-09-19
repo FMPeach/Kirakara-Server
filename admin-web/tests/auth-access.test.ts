@@ -22,6 +22,8 @@ describe('management role hierarchy', () => {
       canReview: false,
       canAdmin: false,
       canManageUsers: false,
+      canManageCatalog: false,
+      canViewAuditLogs: false,
     });
   });
 
@@ -38,5 +40,7 @@ describe('management role hierarchy', () => {
     expect(access.canReview).toBe(true);
     expect(access.canAdmin).toBe(true);
     expect(access.canManageUsers).toBe(true);
+    expect(access.canManageCatalog).toBe(true);
+    expect(access.canViewAuditLogs).toBe(true);
   });
 });

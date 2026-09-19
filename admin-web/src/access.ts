@@ -10,6 +10,8 @@ export function buildAccess(initialState?: InitialState) {
     canReview: hasEffectiveRole(roles, 'REVIEWER'),
     canAdmin: hasEffectiveRole(roles, 'ADMIN'),
     canManageUsers: hasEffectiveRole(roles, 'ADMIN'),
+    canManageCatalog: hasEffectiveRole(roles, 'ADMIN'),
+    canViewAuditLogs: hasEffectiveRole(roles, 'ADMIN'),
   };
 }
 

@@ -19,10 +19,17 @@ public final class SearchNormalizer {
     }
 
     public static String containsPattern(String value) {
-        String normalized = normalize(value)
+        return "%" + escapePattern(value) + "%";
+    }
+
+    public static String prefixPattern(String value) {
+        return escapePattern(value) + "%";
+    }
+
+    private static String escapePattern(String value) {
+        return normalize(value)
                 .replace("\\", "\\\\")
                 .replace("%", "\\%")
                 .replace("_", "\\_");
-        return "%" + normalized + "%";
     }
 }

@@ -6,5 +6,6 @@ public record CategoryView(
         String name,
         String note,
         int order,
-        String status) {
+        String status,
+        long usageCount) {
 }

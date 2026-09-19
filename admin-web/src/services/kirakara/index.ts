@@ -3,18 +3,20 @@
 // API 更新时间：
 // API 唯一标识：
 import * as userAdminController from "./userAdminController";
-import * as authController from "./authController";
 import * as tagController from "./tagController";
+import * as categoryController from "./categoryController";
+import * as authController from "./authController";
+import * as artistController from "./artistController";
 import * as systemController from "./systemController";
 import * as songController from "./songController";
-import * as categoryController from "./categoryController";
-import * as artistController from "./artistController";
+import * as auditLogController from "./auditLogController";
 export default {
   userAdminController,
-  authController,
   tagController,
+  categoryController,
+  authController,
+  artistController,
   systemController,
   songController,
-  categoryController,
-  artistController,
+  auditLogController,
 };
