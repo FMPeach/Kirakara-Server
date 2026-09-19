@@ -33,3 +33,8 @@ springdoc:
     path: /api/manage/openapi
   swagger-ui:
     enabled: false
+
+kirakara:
+  catalog-import:
+    enabled: false
+    source: ""
