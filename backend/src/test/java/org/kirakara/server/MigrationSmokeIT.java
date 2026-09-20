@@ -27,7 +27,7 @@ class MigrationSmokeIT {
 
         assertThat(result.success).isTrue();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("005");
+        assertThat(current.getVersion().getVersion()).isEqualTo("006");
     }
 
     private String requiredProperty(String name) {

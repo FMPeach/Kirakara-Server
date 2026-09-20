@@ -1,0 +1,792 @@
+import {
+  ArrowLeftOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  PlayCircleOutlined,
+  SaveOutlined,
+} from '@ant-design/icons';
+import {
+  EditableProTable,
+  PageContainer,
+  ProCard,
+  type ProColumns,
+  ProDescriptions,
+  ProForm,
+  type ProFormInstance,
+  ProFormSelect,
+  ProFormText,
+  ProFormTextArea,
+  ProTable,
+} from '@ant-design/pro-components';
+import { history, useModel, useParams } from '@umijs/max';
+import { Alert, App, Button, Result, Space, Spin, Tag, Typography } from 'antd';
+import type { Key } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { listArtists, suggestArtists } from '@/features/artists/api';
+import { listCategories } from '@/features/categories/api';
+import {
+  approveSubmission,
+  getSubmissionReview,
+  rejectSubmission,
+  saveSubmissionReview,
+  startSubmissionReview,
+  type ReviewActionView,
+  type SubmissionReviewDetailView,
+} from '@/features/reviews/api';
+import {
+  buildReviewUpdate,
+  MAX_REVIEW_TAGS,
+  reviewValuesFromDetail,
+  type ReviewArtistRow,
+  type ReviewFormValues,
+  type ReviewTagRow,
+} from '@/features/reviews/form-model';
+import { listTags, type TagView } from '@/features/tags/api';
+import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
+
+const typeLabels = {
+  NEW_SONG: '新歌投稿',
+  EDIT_METADATA: '修改元数据',
+  REPLACE_MEDIA: '替换资源',
+};
+
+const statusLabels = {
+  SUBMITTED: '待领取',
+  REVIEWING: '审核中',
+  APPROVED: '已通过',
+  REJECTED: '已驳回',
+  PUBLISHED: '已发布',
+  DRAFT: '草稿',
+};
+
+const commonRoles = [
+  'vocal',
+  'character_vocal',
+  'voice_actor',
+  'vocal_synth',
+  'creator',
+  'arranger',
+  'composer',
+  'lyricist',
+  'circle',
+];
+
+const resolutionLabels = {
+  MATCHED: '绑定现有标签',
+  NEW_PENDING: '批准待审核标签',
+  MERGED: '跟随合并目标',
+  REJECTED: '从歌曲移除',
+};
+
+function formatValues(values: string[]): string {
+  return values.length > 0 ? values.join('、') : '—';
+}
+
+function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
+  const proposal = detail.submission;
+  const current = detail.currentSong;
+  const rows = [
+    {
+      key: 'title',
+      field: '标题',
+      before: current?.title ?? '（新建歌曲）',
+      after: proposal.submission.title || '—',
+    },
+    {
+      key: 'artistLine',
+      field: 'artistLine',
+      before: current?.artistLine ?? '（新建歌曲）',
+      after: proposal.submission.artistLine || '—',
+    },
+    {
+      key: 'categories',
+      field: '分类',
+      before: formatValues(current?.categoryIds ?? []),
+      after: formatValues(proposal.categories.map((category) => category.name)),
+    },
+    {
+      key: 'tags',
+      field: '标签',
+      before: formatValues(current?.tags ?? []),
+      after: formatValues(proposal.tags
+        .filter((tag) => tag.resolution !== 'REJECTED')
+        .map((tag) => `${tag.submittedText}（${resolutionLabels[tag.resolution]}）`)),
+    },
+    {
+      key: 'media',
+      field: '媒体状态',
+      before: formatValues((current?.assets ?? []).map(
+        (asset) => `${asset.type} v${asset.version} ${asset.state}`,
+      )),
+      after: proposal.submission.type === 'EDIT_METADATA'
+        ? '保持当前 revision'
+        : formatValues(proposal.files.map(
+            (file) => `${file.type} · ${file.provider} · ${file.state}`,
+          )),
+    },
+  ].map((row) => ({ ...row, changed: row.before !== row.after }));
+
+  return (
+    <ProCard title="发布前后差异" variant="outlined">
+      <ProTable
+        columns={[
+          { title: '字段', dataIndex: 'field', width: 130 },
+          { title: '当前已发布值', dataIndex: 'before' },
+          { title: '本次拟发布值', dataIndex: 'after' },
+          {
+            title: '结果',
+            dataIndex: 'changed',
+            width: 90,
+            render: (_, row) => row.changed
+              ? <Tag color="gold">有变化</Tag>
+              : <Tag>不变</Tag>,
+          },
+        ]}
+        dataSource={rows}
+        rowKey="key"
+        search={false}
+        options={false}
+        pagination={false}
+        toolBarRender={false}
+      />
+      <Alert
+        style={{ marginTop: 12 }}
+        type="info"
+        showIcon
+        title="artistLine 与关联歌手完全独立"
+        description="审核员修改歌手 ID、角色或主歌手时，服务端不会自动改写 artistLine；上表展示的是将原样保存的纯文本。"
+      />
+    </ProCard>
+  );
+}
+
+function ReviewHistory({ actions }: { actions: ReviewActionView[] }) {
+  return (
+    <ProCard title="审核操作记录" variant="outlined">
+      <ProTable<ReviewActionView>
+        columns={[
+          { title: '时间', dataIndex: 'createdAt', valueType: 'dateTime', width: 180 },
+          { title: '审核员', dataIndex: 'reviewerName', width: 140 },
+          {
+            title: '操作',
+            dataIndex: 'action',
+            width: 140,
+            valueEnum: {
+              START_REVIEW: { text: '领取审核', status: 'Processing' },
+              UPDATE: { text: '保存修正', status: 'Default' },
+              APPROVE: { text: '批准发布', status: 'Success' },
+              REJECT: { text: '驳回', status: 'Error' },
+            },
+          },
+          { title: '说明', dataIndex: 'message' },
+        ]}
+        dataSource={actions}
+        rowKey="id"
+        search={false}
+        options={false}
+        pagination={false}
+        toolBarRender={false}
+      />
+    </ProCard>
+  );
+}
+
+export default function ReviewEditorPage() {
+  const { id } = useParams<{ id: string }>();
+  const { initialState } = useModel('@@initialState');
+  const { message, modal } = App.useApp();
+  const formRef = useRef<ProFormInstance<ReviewFormValues> | undefined>(undefined);
+  const rowSequence = useRef(0);
+  const artistNames = useRef(new Map<string, string>());
+  const tagInfo = useRef(new Map<string, TagView>());
+  const [detail, setDetail] = useState<SubmissionReviewDetailView>();
+  const [artists, setArtists] = useState<ReviewArtistRow[]>([]);
+  const [tags, setTags] = useState<ReviewTagRow[]>([]);
+  const [artistEditableKeys, setArtistEditableKeys] = useState<Key[]>([]);
+  const [tagEditableKeys, setTagEditableKeys] = useState<Key[]>([]);
+  const [availableTags, setAvailableTags] = useState<TagView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [working, setWorking] = useState(false);
+
+  const applyDetail = useCallback((next: SubmissionReviewDetailView) => {
+    const values = reviewValuesFromDetail(next.submission);
+    values.artists.forEach((artist) => {
+      if (artist.artistId && artist.artistName) {
+        artistNames.current.set(artist.artistId, artist.artistName);
+      }
+    });
+    setDetail(next);
+    setArtists(values.artists);
+    setTags(values.tags);
+    setArtistEditableKeys(values.artists.map((artist) => artist.key));
+    setTagEditableKeys(values.tags.map((tag) => tag.key));
+    formRef.current?.setFieldsValue(values.form);
+  }, []);
+
+  useEffect(() => {
+    if (!id) {
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    void Promise.all([
+      getSubmissionReview(id),
+      listTags({ page: 1, pageSize: 100 }),
+    ])
+      .then(([next, tagPage]) => {
+        if (!active) {
+          return;
+        }
+        tagPage.items.forEach((tag) => tagInfo.current.set(tag.id, tag));
+        next.submission.tags.forEach((tag) => {
+          if (!tagInfo.current.has(tag.id)) {
+            tagInfo.current.set(tag.id, {
+              id: tag.id,
+              name: tag.name,
+              status: tag.status,
+              usageCount: 0,
+            });
+          }
+        });
+        setAvailableTags([...tagInfo.current.values()]);
+        applyDetail(next);
+      })
+      .catch(() => {
+        if (active) {
+          setFailed(true);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyDetail, id]);
+
+  const summary = detail?.submission.submission;
+  const assignedToMe = summary?.status === 'REVIEWING'
+    && summary.reviewerId === initialState?.currentUser?.id;
+  const editable = Boolean(assignedToMe);
+
+  const primaryArtistOptions = useMemo(
+    () => artists
+      .filter((artist) => artist.artistId)
+      .map((artist) => ({
+        label: artist.artistName
+          ?? artistNames.current.get(artist.artistId as string)
+          ?? `#${artist.artistId}`,
+        value: artist.artistId as string,
+      })),
+    [artists],
+  );
+
+  const artistColumns: ProColumns<ReviewArtistRow>[] = [
+    {
+      title: '歌手',
+      dataIndex: 'artistId',
+      valueType: 'select',
+      request: async ({ keyWords }) => {
+        const options = keyWords?.trim()
+          ? await suggestArtists(keyWords, 20)
+          : (await listArtists({ status: 'ACTIVE', page: 1, pageSize: 100 })).items;
+        options.forEach((artist) => artistNames.current.set(artist.id, artist.name));
+        return options.map((artist) => ({
+          label: `${artist.name} · ${artist.type}`,
+          value: artist.id,
+        }));
+      },
+      fieldProps: { showSearch: true },
+      formItemProps: { rules: [{ required: true, message: '请选择歌手' }] },
+    },
+    {
+      title: '角色',
+      dataIndex: 'role',
+      valueType: 'select',
+      fieldProps: {
+        showSearch: true,
+        options: commonRoles.map((role) => ({ label: role, value: role })),
+      },
+      formItemProps: { rules: [{ required: true, message: '请选择或输入角色' }] },
+    },
+    { title: '公开显示', dataIndex: 'display', valueType: 'switch', width: 110 },
+    {
+      title: '来源',
+      dataIndex: 'source',
+      editable: false,
+      width: 120,
+      render: () => <Tag color="purple">审核员修正</Tag>,
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      editable: false,
+      width: 90,
+      render: (_, row) => editable
+        ? [
+            <Button
+              danger
+              key="delete"
+              type="link"
+              onClick={() => setArtists((current) =>
+                current.filter((artist) => artist.key !== row.key))}
+            >
+              删除
+            </Button>,
+          ]
+        : [],
+    },
+  ];
+
+  const tagColumns: ProColumns<ReviewTagRow>[] = [
+    {
+      title: '标签',
+      dataIndex: 'tagId',
+      valueType: 'select',
+      fieldProps: {
+        showSearch: true,
+        options: availableTags.map((tag) => ({
+          label: `${tag.name} · ${tag.status}`,
+          value: tag.id,
+        })),
+      },
+      formItemProps: { rules: [{ required: true, message: '请选择标签' }] },
+    },
+    {
+      title: '投稿/修正文本',
+      dataIndex: 'submittedText',
+      valueType: 'text',
+      formItemProps: { rules: [{ required: true, max: 100 }] },
+    },
+    {
+      title: '当前状态',
+      dataIndex: 'status',
+      editable: false,
+      width: 110,
+      render: (_, row) => <Tag>{row.status ?? '—'}</Tag>,
+    },
+    {
+      title: '审核处理',
+      dataIndex: 'resolution',
+      valueType: 'select',
+      valueEnum: Object.fromEntries(
+        Object.entries(resolutionLabels).map(([key, text]) => [key, { text }]),
+      ),
+      formItemProps: { rules: [{ required: true, message: '请选择处理方式' }] },
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      editable: false,
+      width: 90,
+      render: (_, row) => editable
+        ? [
+            <Button
+              danger
+              key="delete"
+              type="link"
+              onClick={() => setTags((current) =>
+                current.filter((tag) => tag.key !== row.key))}
+            >
+              删除
+            </Button>,
+          ]
+        : [],
+    },
+  ];
+
+  const run = async (action: () => Promise<void>) => {
+    setWorking(true);
+    try {
+      await action();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '操作失败，请重试');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const persist = async (): Promise<SubmissionReviewDetailView> => {
+    if (!id) {
+      throw new Error('缺少投稿 ID');
+    }
+    const values = await formRef.current?.validateFields();
+    if (!values) {
+      throw new Error('审核表单尚未就绪');
+    }
+    const saved = await saveSubmissionReview(
+      id,
+      buildReviewUpdate(values, artists, tags),
+    );
+    applyDetail(saved);
+    return saved;
+  };
+
+  if (loading) {
+    return (
+      <PageContainer title="投稿审核">
+        <Spin size="large" />
+      </PageContainer>
+    );
+  }
+  if (failed || !detail || !summary || !id) {
+    return (
+      <PageContainer title="投稿审核">
+        <Result
+          status="404"
+          title="无法读取审核详情"
+          subTitle="投稿不存在、尚未提交，或当前账号没有审核权限。"
+          extra={<Button onClick={() => history.push('/reviews')}>返回审核队列</Button>}
+        />
+      </PageContainer>
+    );
+  }
+
+  const proposedDescription = {
+    title: summary.title || '—',
+    artistLine: summary.artistLine || '—',
+    primaryArtist: summary.primaryArtistId ? `#${summary.primaryArtistId}` : '—',
+    resources: formatValues(detail.submission.files.map(
+      (file) => `${file.type}:${file.state}`,
+    )),
+  };
+  const currentDescription = detail.currentSong
+    ? {
+        title: detail.currentSong.title,
+        artistLine: detail.currentSong.artistLine || '—',
+        primaryArtist: detail.currentSong.primaryArtistId
+          ? `#${detail.currentSong.primaryArtistId}`
+          : '—',
+        resources: formatValues(detail.currentSong.assets.map(
+          (asset) => `${asset.type}:v${asset.version}`,
+        )),
+      }
+    : {
+        title: '（新建歌曲）',
+        artistLine: '—',
+        primaryArtist: '—',
+        resources: '—',
+      };
+  const descriptionColumns = [
+    { title: '标题', dataIndex: 'title' },
+    { title: 'artistLine', dataIndex: 'artistLine' },
+    { title: '主歌手', dataIndex: 'primaryArtist' },
+    { title: '媒体', dataIndex: 'resources' },
+  ];
+
+  return (
+    <PageContainer
+      title={summary.title || '未命名投稿'}
+      subTitle={`${typeLabels[summary.type]} · ${statusLabels[summary.status]}`}
+      extra={[
+        <Button
+          icon={<ArrowLeftOutlined />}
+          key="back"
+          onClick={() => history.push('/reviews')}
+        >
+          返回审核队列
+        </Button>,
+        summary.status === 'SUBMITTED' ? (
+          <Button
+            icon={<PlayCircleOutlined />}
+            key="claim"
+            loading={working}
+            type="primary"
+            onClick={() => void run(async () => {
+              applyDetail(await startSubmissionReview(id));
+              message.success('已领取，该投稿现在由你负责审核');
+            })}
+          >
+            领取并开始审核
+          </Button>
+        ) : null,
+      ]}
+    >
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        {summary.status === 'REVIEWING' && !assignedToMe && (
+          <Alert
+            type="warning"
+            showIcon
+            title={`该投稿由 ${summary.reviewerName ?? '其他审核员'} 负责`}
+            description="你可以查看，但服务端只允许领取者保存修正、替换资源或作出审核决定。"
+          />
+        )}
+        {summary.status === 'PUBLISHED' && (
+          <Alert
+            type="success"
+            showIcon
+            title={`已原子发布到歌曲 #${summary.resultSongId}`}
+            description={summary.publishedRevisionId
+              ? `本次生成媒体 revision #${summary.publishedRevisionId}，旧 revision 仍保留可回切。`
+              : '本次只修改元数据，沿用原媒体 revision。'}
+          />
+        )}
+
+        <ProCard split="vertical" gutter={16}>
+          <ProCard>
+            <ProDescriptions
+              title="当前已发布值"
+              column={1}
+              dataSource={currentDescription}
+              columns={descriptionColumns}
+            />
+          </ProCard>
+          <ProCard>
+            <ProDescriptions
+              title="投稿拟发布值"
+              column={1}
+              dataSource={proposedDescription}
+              columns={descriptionColumns}
+            />
+          </ProCard>
+        </ProCard>
+
+        <DiffPanel detail={detail} />
+
+        <ProForm<ReviewFormValues>
+          formRef={formRef}
+          initialValues={reviewValuesFromDetail(detail.submission).form}
+          layout="vertical"
+          readonly={!editable}
+          submitter={false}
+        >
+          <ProCard title="审核修正" variant="outlined">
+            <ProFormText
+              label="歌曲标题"
+              name="title"
+              rules={[{ required: true, max: 200 }]}
+            />
+            <ProFormText
+              label="外显歌手 artistLine"
+              name="artistLine"
+              rules={[{ required: true, max: 500 }]}
+              extra="纯文本原样保存；修改下方歌手 ID 不会自动覆盖这里。"
+            />
+            <ProFormText
+              label="封面色"
+              name="coverColor"
+              rules={[{
+                pattern: /^#?[0-9a-fA-F]{6}$/,
+                message: '请输入 6 位十六进制颜色',
+              }]}
+            />
+            <ProFormTextArea
+              label="审核说明"
+              name="reviewerMessage"
+              rules={[{ max: 2000 }]}
+            />
+          </ProCard>
+
+          <ProCard
+            title="关联歌手"
+            subTitle="审核保存后，所有行由服务端标记为 REVIEWER；不反写 artistLine"
+            variant="outlined"
+          >
+            <EditableProTable<ReviewArtistRow>
+              rowKey="key"
+              columns={artistColumns}
+              value={artists}
+              onChange={(next) => setArtists([...next])}
+              controlled
+              recordCreatorProps={editable
+                ? {
+                    position: 'bottom',
+                    creatorButtonText: '添加歌手关联',
+                    record: () => ({
+                      key: `artist:new:${++rowSequence.current}`,
+                      role: 'vocal',
+                      display: true,
+                    }),
+                  }
+                : false}
+              editable={{
+                type: 'multiple',
+                editableKeys: editable ? artistEditableKeys : [],
+                onChange: setArtistEditableKeys,
+                actionRender: () => [],
+              }}
+              pagination={false}
+              search={false}
+              options={false}
+            />
+            <ProFormSelect
+              label="主歌手"
+              name="primaryArtistId"
+              allowClear
+              options={primaryArtistOptions}
+              extra="只能选择上表中已关联的歌手。"
+            />
+          </ProCard>
+
+          <ProCard title="分类、标签与检索提示" variant="outlined">
+            <ProFormSelect
+              label="歌曲分类"
+              name="categoryIds"
+              mode="multiple"
+              request={async () => {
+                const page = await listCategories({
+                  type: 'song',
+                  page: 1,
+                  pageSize: 100,
+                });
+                return page.items
+                  .filter((category) => category.status === 'ACTIVE')
+                  .map((category) => ({ label: category.name, value: category.id }));
+              }}
+            />
+            <Typography.Title level={5}>标签处理（最多 {MAX_REVIEW_TAGS} 个）</Typography.Title>
+            <EditableProTable<ReviewTagRow>
+              rowKey="key"
+              columns={tagColumns}
+              value={tags}
+              onChange={(next) => {
+                const previous = new Map(tags.map((tag) => [tag.key, tag.tagId]));
+                const normalized: ReviewTagRow[] = next.map((tag) => {
+                  if (!tag.tagId || previous.get(tag.key) === tag.tagId) {
+                    return tag;
+                  }
+                  const info = tagInfo.current.get(tag.tagId);
+                  return {
+                    ...tag,
+                    name: info?.name,
+                    status: info?.status,
+                    submittedText: info?.name ?? '',
+                    resolution: (info?.status === 'PENDING'
+                      ? 'NEW_PENDING'
+                      : info?.status === 'MERGED'
+                        ? 'MERGED'
+                        : info?.status === 'DISABLED'
+                          ? 'REJECTED'
+                          : 'MATCHED') as ReviewTagRow['resolution'],
+                  };
+                });
+                setTags(normalized);
+              }}
+              controlled
+              maxLength={MAX_REVIEW_TAGS}
+              recordCreatorProps={editable
+                ? {
+                    position: 'bottom',
+                    creatorButtonText: '添加标签处理行',
+                    record: () => ({ key: `tag:new:${++rowSequence.current}` }),
+                  }
+                : false}
+              editable={{
+                type: 'multiple',
+                editableKeys: editable ? tagEditableKeys : [],
+                onChange: setTagEditableKeys,
+                actionRender: () => [],
+              }}
+              pagination={false}
+              search={false}
+              options={false}
+            />
+            <ProFormSelect
+              label="搜索提示"
+              name="searchHints"
+              mode="tags"
+              options={[]}
+            />
+          </ProCard>
+        </ProForm>
+
+        {summary.type === 'EDIT_METADATA' ? (
+          <Alert
+            type="info"
+            showIcon
+            title="纯元数据投稿不接受资源上传"
+            description="批准后沿用目标歌曲当前媒体 revision。"
+          />
+        ) : (
+          <SubmissionResourcePanel
+            submissionId={id}
+            detail={detail.submission}
+            editable={editable}
+            onChanged={async () => applyDetail(await getSubmissionReview(id))}
+          />
+        )}
+
+        {editable && (
+          <ProCard variant="outlined">
+            <Space wrap>
+              <Button
+                icon={<SaveOutlined />}
+                loading={working}
+                onClick={() => void run(async () => {
+                  await persist();
+                  message.success('审核修正已保存');
+                })}
+              >
+                保存审核修正
+              </Button>
+              <Button
+                icon={<CheckCircleOutlined />}
+                loading={working}
+                type="primary"
+                onClick={() => void run(async () => {
+                  const saved = await persist();
+                  if (!saved.submission.validation.validForSubmit) {
+                    message.warning('仍有服务端校验错误，不能批准发布');
+                    return;
+                  }
+                  const confirmed = await new Promise<boolean>((resolve) => {
+                    modal.confirm({
+                      title: '确认批准并发布？',
+                      content: '歌曲、关联、标签、媒体 revision、投稿状态和审计记录将在同一事务中写入。',
+                      okText: '批准并发布',
+                      cancelText: '继续检查',
+                      onOk: () => resolve(true),
+                      onCancel: () => resolve(false),
+                    });
+                  });
+                  if (!confirmed) {
+                    return;
+                  }
+                  applyDetail(await approveSubmission(
+                    id,
+                    saved.submission.submission.reviewerMessage,
+                  ));
+                  message.success('投稿已原子批准并发布');
+                })}
+              >
+                批准并发布
+              </Button>
+              <ProForm<{ message: string }>
+                submitter={false}
+                layout="inline"
+                onFinish={async (values) => {
+                  await run(async () => {
+                    applyDetail(await rejectSubmission(id, values.message));
+                    message.success('投稿已驳回');
+                  });
+                  return true;
+                }}
+              >
+                <ProFormTextArea
+                  name="message"
+                  placeholder="填写驳回原因"
+                  rules={[{ required: true, max: 2000 }]}
+                  fieldProps={{ autoSize: { minRows: 1, maxRows: 4 } }}
+                />
+                <Button
+                  danger
+                  htmlType="submit"
+                  icon={<CloseCircleOutlined />}
+                  loading={working}
+                >
+                  驳回
+                </Button>
+              </ProForm>
+            </Space>
+          </ProCard>
+        )}
+
+        <ReviewHistory actions={detail.actions} />
+      </Space>
+    </PageContainer>
+  );
+}

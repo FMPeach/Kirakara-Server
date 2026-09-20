@@ -42,7 +42,7 @@ import {
   TAG_VALUE_PREFIX,
   tagValue,
 } from '@/features/submissions/form-model';
-import SubmissionResourcePanel from './SubmissionResourcePanel';
+import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
 
 const typeLabels = {
   NEW_SONG: '新歌投稿',

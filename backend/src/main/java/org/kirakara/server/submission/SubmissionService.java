@@ -96,6 +96,13 @@ public class SubmissionService {
         return requireDetail(PublicId.parse(publicId), actor);
     }
 
+    @Transactional(readOnly = true)
+    public SubmissionDetail requireForReview(long id) {
+        SubmissionSummary summary = repository.findSummary(id)
+                .orElseThrow(SubmissionService::notFound);
+        return assembleDetail(summary);
+    }
+
     @Transactional
     public SubmissionDetail update(
             String publicId,
@@ -336,6 +343,11 @@ public class SubmissionService {
         SubmissionSummary summary = repository.findSummary(id)
                 .filter(value -> value.submitterId().equals(Long.toString(actor.id())))
                 .orElseThrow(SubmissionService::notFound);
+        return assembleDetail(summary);
+    }
+
+    private SubmissionDetail assembleDetail(SubmissionSummary summary) {
+        long id = PublicId.parse(summary.id());
         List<SubmissionDetail.ArtistRef> artists = repository.findArtists(id);
         List<SubmissionDetail.CategoryRef> categories = repository.findCategories(id);
         List<SubmissionDetail.TagRef> tags = repository.findTags(id);

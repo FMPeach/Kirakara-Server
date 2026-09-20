@@ -686,6 +686,257 @@
         ]
       }
     },
+    "/api/manage/songs/{id}/revisions/{revisionId}/activate": {
+      "post": {
+        "tags": [
+          "song-controller"
+        ],
+        "summary": "切换当前媒体 revision",
+        "operationId": "activateSongRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/songs/{id}/restore": {
+      "post": {
+        "tags": [
+          "song-controller"
+        ],
+        "summary": "恢复隐藏歌曲",
+        "operationId": "restoreSong",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/songs/{id}/hide": {
+      "post": {
+        "tags": [
+          "song-controller"
+        ],
+        "summary": "隐藏已发布歌曲",
+        "operationId": "hideSong",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/reviews/{id}/start": {
+      "post": {
+        "tags": [
+          "submission-review-controller"
+        ],
+        "summary": "领取投稿并开始审核",
+        "operationId": "startSubmissionReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReviewDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/reviews/{id}/reject": {
+      "post": {
+        "tags": [
+          "submission-review-controller"
+        ],
+        "summary": "驳回投稿",
+        "operationId": "rejectSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectSubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReviewDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/reviews/{id}/approve": {
+      "post": {
+        "tags": [
+          "submission-review-controller"
+        ],
+        "summary": "原子批准并发布投稿",
+        "operationId": "approveSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReviewDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/categories": {
       "get": {
         "tags": [
@@ -1189,6 +1440,88 @@
         ]
       }
     },
+    "/api/manage/reviews/{id}": {
+      "get": {
+        "tags": [
+          "submission-review-controller"
+        ],
+        "summary": "读取投稿审核详情和操作历史",
+        "operationId": "getSubmissionReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReviewDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "submission-review-controller"
+        ],
+        "summary": "保存审核员对投稿的修正",
+        "operationId": "updateSubmissionReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionReviewUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionReviewDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/categories/{id}": {
       "patch": {
         "tags": [
@@ -1575,6 +1908,134 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SongDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/songs/{id}/revisions": {
+      "get": {
+        "tags": [
+          "song-controller"
+        ],
+        "summary": "读取歌曲媒体 revision 和全部位置",
+        "operationId": "listSongRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SongRevisionView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/reviews": {
+      "get": {
+        "tags": [
+          "submission-review-controller"
+        ],
+        "summary": "分页读取审核队列",
+        "operationId": "listReviewQueue",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW_SONG",
+                "EDIT_METADATA",
+                "REPLACE_MEDIA"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "SUBMITTED",
+                "REVIEWING",
+                "APPROVED",
+                "REJECTED",
+                "PUBLISHED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseSubmissionSummary"
                 }
               }
             }
@@ -2334,6 +2795,21 @@
           "submitterMessage": {
             "type": "string"
           },
+          "reviewerMessage": {
+            "type": "string"
+          },
+          "reviewerId": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": "string"
+          },
+          "resultSongId": {
+            "type": "string"
+          },
+          "publishedRevisionId": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -2343,6 +2819,10 @@
             "format": "date-time"
           },
           "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -2472,6 +2952,215 @@
           },
           "matchedText": {
             "type": "string"
+          }
+        }
+      },
+      "ArtistRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "display": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "Credit": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "display": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SongDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artistLine": {
+            "type": "string"
+          },
+          "primaryArtistId": {
+            "type": "string"
+          },
+          "coverColor": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "currentRevisionId": {
+            "type": "string"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artistRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistRef"
+            }
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Credit"
+            }
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "workIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "searchHints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          }
+        }
+      },
+      "ReviewActionView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reviewerId": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubmissionReviewDetail": {
+        "type": "object",
+        "properties": {
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionDetail"
+          },
+          "currentSong": {
+            "$ref": "#/components/schemas/SongDetail"
+          },
+          "publishedSong": {
+            "$ref": "#/components/schemas/SongDetail"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewActionView"
+            }
+          }
+        }
+      },
+      "RejectSubmissionRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ApproveSubmissionRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
           }
         }
       },
@@ -2931,6 +3620,80 @@
           "tagId"
         ]
       },
+      "SubmissionReviewUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "artistLine": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "primaryArtistId": {
+            "type": "string",
+            "pattern": "[1-9][0-9]*"
+          },
+          "coverColor": {
+            "type": "string",
+            "pattern": "[0-9A-Fa-f]{6}"
+          },
+          "reviewerMessage": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionArtistInput"
+            },
+            "maxItems": 30,
+            "minItems": 0
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionTagInput"
+            },
+            "maxItems": 10,
+            "minItems": 0
+          },
+          "searchHints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 0,
+              "pattern": "^[^\\p{Cc}]*$"
+            },
+            "maxItems": 50,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "artistLine",
+          "artists",
+          "categoryIds",
+          "searchHints",
+          "tags",
+          "title"
+        ]
+      },
       "PageResponseUserSummary": {
         "type": "object",
         "description": "通用分页响应；前端组件在适配层转换，不反向约束 Java API",
@@ -3203,34 +3966,13 @@
           }
         }
       },
-      "ArtistRef": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          },
-          "display": {
-            "type": "boolean"
-          },
-          "order": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "Asset": {
+      "AssetView": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
           "type": {
-            "type": "string"
-          },
-          "uri": {
             "type": "string"
           },
           "version": {
@@ -3244,103 +3986,84 @@
             "type": "integer",
             "format": "int64"
           },
-          "hash": {
+          "sha256": {
             "type": "string"
           },
           "state": {
             "type": "string"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationView"
+            }
           }
         }
       },
-      "Credit": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          },
-          "entityId": {
-            "type": "string"
-          },
-          "display": {
-            "type": "boolean"
-          },
-          "order": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "SongDetail": {
+      "LocationView": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
-          "title": {
+          "provider": {
             "type": "string"
           },
-          "artistLine": {
+          "uri": {
             "type": "string"
           },
-          "primaryArtistId": {
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SongRevisionView": {
+        "type": "object",
+        "properties": {
+          "id": {
             "type": "string"
           },
-          "coverColor": {
+          "songId": {
             "type": "string"
+          },
+          "revisionNumber": {
+            "type": "integer",
+            "format": "int32"
           },
           "status": {
             "type": "string"
           },
-          "currentRevisionId": {
+          "note": {
             "type": "string"
           },
-          "playCount": {
-            "type": "integer",
-            "format": "int64"
+          "createdBy": {
+            "type": "string"
           },
-          "artistRefs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ArtistRef"
-            }
+          "createdByName": {
+            "type": "string"
           },
-          "credits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Credit"
-            }
+          "sourceSubmissionId": {
+            "type": "string"
           },
-          "categoryIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           },
-          "workIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
           },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "searchHints": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "current": {
+            "type": "boolean"
           },
           "assets": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Asset"
+              "$ref": "#/components/schemas/AssetView"
             }
           }
         }

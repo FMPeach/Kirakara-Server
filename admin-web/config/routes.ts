@@ -26,28 +26,51 @@ export default [
     component: './SubmissionEditor',
   },
   {
+    path: '/reviews',
+    name: '投稿审核',
+    icon: 'FileSearchOutlined',
+    access: 'canReview',
+    component: './Reviews',
+  },
+  {
+    path: '/reviews/:id',
+    name: '审核详情',
+    access: 'canReview',
+    hideInMenu: true,
+    component: './ReviewEditor',
+  },
+  {
     path: '/catalog',
     name: '目录管理',
     icon: 'DatabaseOutlined',
-    access: 'canManageCatalog',
+    access: 'canReview',
     routes: [
       {
         path: '/catalog',
-        redirect: '/catalog/artists',
+        redirect: '/catalog/songs',
+      },
+      {
+        path: '/catalog/songs',
+        name: '歌曲与版本',
+        access: 'canReview',
+        component: './Songs',
       },
       {
         path: '/catalog/artists',
         name: '歌手',
+        access: 'canManageCatalog',
         component: './Artists',
       },
       {
         path: '/catalog/categories',
         name: '分类',
+        access: 'canManageCatalog',
         component: './Categories',
       },
       {
         path: '/catalog/tags',
         name: '标签',
+        access: 'canManageCatalog',
         component: './Tags',
       },
     ],

@@ -8,9 +8,11 @@ import java.util.Map;
 import java.util.UUID;
 import org.kirakara.server.audit.AuditLogService;
 import org.kirakara.server.auth.AuthenticatedUser;
+import org.kirakara.server.auth.Role;
 import org.kirakara.server.common.api.ApiException;
 import org.kirakara.server.common.api.PublicId;
 import org.kirakara.server.submission.SubmissionDetail;
+import org.kirakara.server.submission.SubmissionType;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,7 +58,7 @@ public class UploadService {
     public PreparedUploadResponse prepare(
             PrepareUploadRequest request, AuthenticatedUser actor) {
         long submissionId = PublicId.parse(request.submissionId());
-        requireEditableSubmission(submissionId, actor.id());
+        UploadSubmissionAccess access = requireEditableSubmission(submissionId, actor);
         String mimeType = uploadPolicy.normalizeMimeType(request.mimeType());
         uploadPolicy.validate(
                 request.assetType(), request.originalFilename(), mimeType, request.size());
@@ -106,7 +108,7 @@ public class UploadService {
                 null,
                 null,
                 "PREPARED",
-                "DRAFT",
+                access.status(),
                 expiresAt);
         repository.createSession(session);
         auditLogService.record(
@@ -132,7 +134,7 @@ public class UploadService {
             InputStream inputStream,
             AuthenticatedUser actor) {
         UploadSession session = requireSession(uploadId, actor.id());
-        ensureEditableAndUnexpired(session);
+        ensureEditableAndUnexpired(session, actor);
         if (session.storageMode() != StorageMode.LOCAL) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -180,7 +182,7 @@ public class UploadService {
     public SubmissionDetail.FileRef confirm(
             ConfirmUploadRequest request, AuthenticatedUser actor) {
         UploadSession session = requireSession(request.uploadId(), actor.id());
-        ensureEditableAndUnexpired(session);
+        ensureEditableAndUnexpired(session, actor);
         if (session.state().equals("CONFIRMED")) {
             return requireFile(session.submissionId(), session.assetType());
         }
@@ -239,7 +241,7 @@ public class UploadService {
     public SubmissionDetail.FileRef registerExternal(
             RegisterExternalResourceRequest request, AuthenticatedUser actor) {
         long submissionId = PublicId.parse(request.submissionId());
-        requireEditableSubmission(submissionId, actor.id());
+        requireEditableSubmission(submissionId, actor);
         String normalizedUri = externalInspector.validatePublicUri(request.uri()).toASCIIString();
         StoredObjectMetadata inspected = externalInspector.inspect(normalizedUri);
         String mimeType = uploadPolicy.normalizeMimeType(inspected.mimeType());
@@ -260,16 +262,28 @@ public class UploadService {
         return requireFile(submissionId, request.assetType());
     }
 
-    private void requireEditableSubmission(long submissionId, long actorId) {
-        String status = repository.findOwnedSubmissionStatus(submissionId, actorId)
+    private UploadSubmissionAccess requireEditableSubmission(
+            long submissionId, AuthenticatedUser actor) {
+        UploadSubmissionAccess access = repository.findSubmissionAccess(submissionId, actor.id())
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND, "submission_not_found", "投稿不存在"));
-        if (!status.equals("DRAFT")) {
+        if (access.type() == SubmissionType.EDIT_METADATA) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "submission_has_no_resources",
+                    "纯元数据修改投稿不能登记资源");
+        }
+        boolean submitterCanEdit = access.ownedBySubmitter() && access.status().equals("DRAFT");
+        boolean reviewerCanEdit = access.assignedToReviewer()
+                && access.status().equals("REVIEWING")
+                && actor.effectiveRoles().contains(Role.REVIEWER);
+        if (!submitterCanEdit && !reviewerCanEdit) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "submission_not_editable",
-                    "只有草稿状态的投稿可以修改资源");
+                    "只有草稿投稿的投稿者或审核中的负责人可以修改资源");
         }
+        return access;
     }
 
     private UploadSession requireSession(UUID uploadId, long actorId) {
@@ -278,13 +292,9 @@ public class UploadService {
                         HttpStatus.NOT_FOUND, "upload_not_found", "上传会话不存在"));
     }
 
-    private void ensureEditableAndUnexpired(UploadSession session) {
-        if (!session.submissionStatus().equals("DRAFT")) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "submission_not_editable",
-                    "只有草稿状态的投稿可以修改资源");
-        }
+    private void ensureEditableAndUnexpired(
+            UploadSession session, AuthenticatedUser actor) {
+        requireEditableSubmission(session.submissionId(), actor);
         if (session.expired(Instant.now())) {
             repository.markExpired(session.id());
             throw new ApiException(

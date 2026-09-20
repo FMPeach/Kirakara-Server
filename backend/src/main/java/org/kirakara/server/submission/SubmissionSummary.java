@@ -14,7 +14,13 @@ public record SubmissionSummary(
         String coverColor,
         String status,
         String submitterMessage,
+        String reviewerMessage,
+        String reviewerId,
+        String reviewerName,
+        String resultSongId,
+        String publishedRevisionId,
         Instant createdAt,
         Instant updatedAt,
-        Instant submittedAt) {
+        Instant submittedAt,
+        Instant reviewedAt) {
 }

@@ -31,9 +31,15 @@ export interface SubmissionSummaryView {
   coverColor?: string;
   status: SubmissionStatus;
   submitterMessage?: string;
+  reviewerMessage?: string;
+  reviewerId?: string;
+  reviewerName?: string;
+  resultSongId?: string;
+  publishedRevisionId?: string;
   createdAt?: string;
   updatedAt?: string;
   submittedAt?: string;
+  reviewedAt?: string;
 }
 
 export interface SubmissionArtistView {
@@ -99,7 +105,7 @@ export interface SubmissionArtistInput {
 export interface SubmissionTagInput {
   tagId: string;
   submittedText: string;
-  resolution: 'MATCHED' | 'NEW_PENDING';
+  resolution: TagResolution;
 }
 
 export interface SubmissionDraftInput {
@@ -165,7 +171,9 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-function toSummary(response: API.SubmissionSummary): SubmissionSummaryView {
+export function toSubmissionSummary(
+  response: API.SubmissionSummary,
+): SubmissionSummaryView {
   return {
     id: required(response.id, '投稿响应缺少 ID'),
     submitterId: required(response.submitterId, '投稿响应缺少投稿者 ID'),
@@ -178,18 +186,26 @@ function toSummary(response: API.SubmissionSummary): SubmissionSummaryView {
     coverColor: response.coverColor,
     status: oneOf(response.status, submissionStatuses, '投稿响应包含未知状态'),
     submitterMessage: response.submitterMessage,
+    reviewerMessage: response.reviewerMessage,
+    reviewerId: response.reviewerId,
+    reviewerName: response.reviewerName,
+    resultSongId: response.resultSongId,
+    publishedRevisionId: response.publishedRevisionId,
     createdAt: response.createdAt,
     updatedAt: response.updatedAt,
     submittedAt: response.submittedAt,
+    reviewedAt: response.reviewedAt,
   };
 }
 
-function toDetail(response: API.SubmissionDetail): SubmissionDetailView {
+export function toSubmissionDetail(
+  response: API.SubmissionDetail,
+): SubmissionDetailView {
   if (!response.submission) {
     throw new Error('投稿详情响应缺少主体');
   }
   return {
-    submission: toSummary(response.submission),
+    submission: toSubmissionSummary(response.submission),
     artists: (response.artists ?? []).map((artist, order) => ({
       id: required(artist.id, '投稿歌手响应缺少 ID'),
       name: required(artist.name, '投稿歌手响应缺少名称'),
@@ -271,7 +287,7 @@ export async function listMySubmissions(query: {
     pageSize: query.pageSize,
   });
   return {
-    items: (response.items ?? []).map(toSummary),
+    items: (response.items ?? []).map(toSubmissionSummary),
     total: response.total ?? 0,
   };
 }
@@ -281,11 +297,11 @@ export async function createSubmission(input: {
   targetSongId?: string;
 }): Promise<SubmissionDetailView> {
   await ensureCsrfCookie();
-  return toDetail(await createSubmissionRequest(input));
+  return toSubmissionDetail(await createSubmissionRequest(input));
 }
 
 export async function getSubmission(id: string): Promise<SubmissionDetailView> {
-  return toDetail(await getSubmissionRequest({ id }));
+  return toSubmissionDetail(await getSubmissionRequest({ id }));
 }
 
 export async function saveSubmission(
@@ -293,7 +309,7 @@ export async function saveSubmission(
   input: SubmissionDraftInput,
 ): Promise<SubmissionDetailView> {
   await ensureCsrfCookie();
-  return toDetail(await updateSubmissionRequest({ id }, input));
+  return toSubmissionDetail(await updateSubmissionRequest({ id }, input));
 }
 
 export async function matchSubmissionArtists(id: string): Promise<{
@@ -306,7 +322,7 @@ export async function matchSubmissionArtists(id: string): Promise<{
     throw new Error('歌手匹配响应缺少投稿详情');
   }
   return {
-    submission: toDetail(response.submission),
+    submission: toSubmissionDetail(response.submission),
     keywordMatches: (response.keywordMatches ?? []).map((match) => ({
       keyword: required(match.keyword, '歌手匹配响应缺少关键词'),
       recommendedArtistId: match.recommendedArtistId,
@@ -323,5 +339,5 @@ export async function matchSubmissionArtists(id: string): Promise<{
 
 export async function submitSubmission(id: string): Promise<SubmissionDetailView> {
   await ensureCsrfCookie();
-  return toDetail(await submitSubmissionRequest({ id }));
+  return toSubmissionDetail(await submitSubmissionRequest({ id }));
 }

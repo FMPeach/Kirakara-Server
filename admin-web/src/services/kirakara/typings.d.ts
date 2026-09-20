@@ -1,4 +1,9 @@
 declare namespace API {
+  type activateSongRevisionParams = {
+    id: string;
+    revisionId: string;
+  };
+
   type ApiErrorResponse = {
     timestamp?: string;
     status?: number;
@@ -6,6 +11,14 @@ declare namespace API {
     message?: string;
     path?: string;
     violations?: FieldViolation[];
+  };
+
+  type approveSubmissionParams = {
+    id: string;
+  };
+
+  type ApproveSubmissionRequest = {
+    message?: string;
   };
 
   type ArtistAliasInput = {
@@ -80,6 +93,17 @@ declare namespace API {
     size?: number;
     hash?: string;
     state?: string;
+  };
+
+  type AssetView = {
+    id?: string;
+    type?: string;
+    version?: number;
+    mimeType?: string;
+    size?: number;
+    sha256?: string;
+    state?: string;
+    locations?: LocationView[];
   };
 
   type AuditLogView = {
@@ -161,7 +185,15 @@ declare namespace API {
     id: string;
   };
 
+  type getSubmissionReviewParams = {
+    id: string;
+  };
+
   type getTagParams = {
+    id: string;
+  };
+
+  type hideSongParams = {
     id: string;
   };
 
@@ -201,6 +233,24 @@ declare namespace API {
     pageSize?: number;
   };
 
+  type listReviewQueueParams = {
+    q?: string;
+    type?: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA";
+    status?:
+      | "DRAFT"
+      | "SUBMITTED"
+      | "REVIEWING"
+      | "APPROVED"
+      | "REJECTED"
+      | "PUBLISHED";
+    page?: number;
+    pageSize?: number;
+  };
+
+  type listSongRevisionsParams = {
+    id: string;
+  };
+
   type listSongsParams = {
     q?: string;
     status?: string;
@@ -221,6 +271,14 @@ declare namespace API {
     status?: "ACTIVE" | "DISABLED";
     page?: number;
     pageSize?: number;
+  };
+
+  type LocationView = {
+    id?: string;
+    provider?: string;
+    uri?: string;
+    priority?: number;
+    enabled?: boolean;
   };
 
   type LoginRequest = {
@@ -315,12 +373,33 @@ declare namespace API {
     originalFilename: string;
   };
 
+  type rejectSubmissionParams = {
+    id: string;
+  };
+
+  type RejectSubmissionRequest = {
+    message: string;
+  };
+
   type ResetPasswordRequest = {
     password: string;
   };
 
   type resetUserPasswordParams = {
     id: string;
+  };
+
+  type restoreSongParams = {
+    id: string;
+  };
+
+  type ReviewActionView = {
+    id?: string;
+    reviewerId?: string;
+    reviewerName?: string;
+    action?: string;
+    message?: string;
+    createdAt?: string;
   };
 
   type SongDetail = {
@@ -341,6 +420,21 @@ declare namespace API {
     assets?: Asset[];
   };
 
+  type SongRevisionView = {
+    id?: string;
+    songId?: string;
+    revisionNumber?: number;
+    status?: string;
+    note?: string;
+    createdBy?: string;
+    createdByName?: string;
+    sourceSubmissionId?: string;
+    createdAt?: string;
+    publishedAt?: string;
+    current?: boolean;
+    assets?: AssetView[];
+  };
+
   type SongSummary = {
     id?: string;
     title?: string;
@@ -349,6 +443,10 @@ declare namespace API {
     coverColor?: string;
     status?: string;
     playCount?: number;
+  };
+
+  type startSubmissionReviewParams = {
+    id: string;
   };
 
   type StorageSettingsUpdateRequest = {
@@ -448,6 +546,25 @@ declare namespace API {
     state?: string;
   };
 
+  type SubmissionReviewDetail = {
+    submission?: SubmissionDetail;
+    currentSong?: SongDetail;
+    publishedSong?: SongDetail;
+    actions?: ReviewActionView[];
+  };
+
+  type SubmissionReviewUpdateRequest = {
+    title: string;
+    artistLine: string;
+    primaryArtistId?: string;
+    coverColor?: string;
+    reviewerMessage?: string;
+    artists: SubmissionArtistInput[];
+    categoryIds: string[];
+    tags: SubmissionTagInput[];
+    searchHints: string[];
+  };
+
   type SubmissionSummary = {
     id?: string;
     submitterId?: string;
@@ -460,9 +577,15 @@ declare namespace API {
     coverColor?: string;
     status?: string;
     submitterMessage?: string;
+    reviewerMessage?: string;
+    reviewerId?: string;
+    reviewerName?: string;
+    resultSongId?: string;
+    publishedRevisionId?: string;
     createdAt?: string;
     updatedAt?: string;
     submittedAt?: string;
+    reviewedAt?: string;
   };
 
   type SubmissionTagInput = {
@@ -574,6 +697,10 @@ declare namespace API {
   };
 
   type updateSubmissionParams = {
+    id: string;
+  };
+
+  type updateSubmissionReviewParams = {
     id: string;
   };
 

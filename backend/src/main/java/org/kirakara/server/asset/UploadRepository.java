@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.kirakara.server.submission.SubmissionDetail;
+import org.kirakara.server.submission.SubmissionType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -17,15 +18,22 @@ class UploadRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    Optional<String> findOwnedSubmissionStatus(long submissionId, long actorId) {
+    Optional<UploadSubmissionAccess> findSubmissionAccess(long submissionId, long actorId) {
         return jdbcClient.sql("""
-                SELECT status
+                SELECT type, status,
+                       submitter_id = :actorId AS owned_by_submitter,
+                       reviewer_id = :actorId AS assigned_to_reviewer
                 FROM submissions
-                WHERE id = :submissionId AND submitter_id = :actorId
+                WHERE id = :submissionId
+                  AND (submitter_id = :actorId OR reviewer_id = :actorId)
                 """)
                 .param("submissionId", submissionId)
                 .param("actorId", actorId)
-                .query(String.class)
+                .query((resultSet, rowNumber) -> new UploadSubmissionAccess(
+                        SubmissionType.valueOf(resultSet.getString("type")),
+                        resultSet.getString("status"),
+                        resultSet.getBoolean("owned_by_submitter"),
+                        resultSet.getBoolean("assigned_to_reviewer")))
                 .optional();
     }
 
@@ -79,7 +87,6 @@ class UploadRepository {
                 JOIN submissions s ON s.id = us.submission_id
                 WHERE us.id = :uploadId
                   AND us.submitter_id = :actorId
-                  AND s.submitter_id = :actorId
                 """)
                 .param("uploadId", uploadId)
                 .param("actorId", actorId)

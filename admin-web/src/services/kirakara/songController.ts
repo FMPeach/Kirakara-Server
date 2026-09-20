@@ -34,3 +34,65 @@ export async function getSong(
     ...(options || {}),
   });
 }
+
+/** 隐藏已发布歌曲 POST /api/manage/songs/${param0}/hide */
+export async function hideSong(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.hideSongParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.SongDetail>(`/api/manage/songs/${param0}/hide`, {
+    method: "POST",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
+/** 恢复隐藏歌曲 POST /api/manage/songs/${param0}/restore */
+export async function restoreSong(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.restoreSongParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.SongDetail>(`/api/manage/songs/${param0}/restore`, {
+    method: "POST",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
+/** 读取歌曲媒体 revision 和全部位置 GET /api/manage/songs/${param0}/revisions */
+export async function listSongRevisions(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.listSongRevisionsParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.SongRevisionView[]>(
+    `/api/manage/songs/${param0}/revisions`,
+    {
+      method: "GET",
+      params: { ...queryParams },
+      ...(options || {}),
+    }
+  );
+}
+
+/** 切换当前媒体 revision POST /api/manage/songs/${param0}/revisions/${param1}/activate */
+export async function activateSongRevision(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.activateSongRevisionParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, revisionId: param1, ...queryParams } = params;
+  return request<API.SongDetail>(
+    `/api/manage/songs/${param0}/revisions/${param1}/activate`,
+    {
+      method: "POST",
+      params: { ...queryParams },
+      ...(options || {}),
+    }
+  );
+}

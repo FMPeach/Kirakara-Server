@@ -7,12 +7,13 @@ import * as storageController from "./storageController";
 import * as userAdminController from "./userAdminController";
 import * as tagController from "./tagController";
 import * as submissionController from "./submissionController";
+import * as songController from "./songController";
+import * as submissionReviewController from "./submissionReviewController";
 import * as categoryController from "./categoryController";
 import * as authController from "./authController";
 import * as externalAssetController from "./externalAssetController";
 import * as artistController from "./artistController";
 import * as systemController from "./systemController";
-import * as songController from "./songController";
 import * as auditLogController from "./auditLogController";
 export default {
   uploadController,
@@ -20,11 +21,12 @@ export default {
   userAdminController,
   tagController,
   submissionController,
+  songController,
+  submissionReviewController,
   categoryController,
   authController,
   externalAssetController,
   artistController,
   systemController,
-  songController,
   auditLogController,
 };

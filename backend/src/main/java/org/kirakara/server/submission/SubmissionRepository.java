@@ -19,7 +19,10 @@ public class SubmissionRepository {
             s.id, s.submitter_id, u.display_name AS submitter_name,
             s.target_song_id, s.type, s.title, s.artist_line,
             s.primary_artist_id, s.cover_color, s.status,
-            s.submitter_message, s.created_at, s.updated_at, s.submitted_at
+            s.submitter_message, s.reviewer_message,
+            s.reviewer_id, reviewer.display_name AS reviewer_name,
+            s.result_song_id, s.published_revision_id,
+            s.created_at, s.updated_at, s.submitted_at, s.reviewed_at
             """;
 
     private final JdbcClient jdbcClient;
@@ -136,6 +139,7 @@ public class SubmissionRepository {
                 """ + SUMMARY_COLUMNS + """
                 FROM submissions s
                 JOIN app_users u ON u.id = s.submitter_id
+                LEFT JOIN app_users reviewer ON reviewer.id = s.reviewer_id
                 """ + where + """
                 ORDER BY s.updated_at DESC, s.id DESC
                 LIMIT :limit OFFSET :offset
@@ -179,6 +183,7 @@ public class SubmissionRepository {
                 """ + SUMMARY_COLUMNS + """
                 FROM submissions s
                 JOIN app_users u ON u.id = s.submitter_id
+                LEFT JOIN app_users reviewer ON reviewer.id = s.reviewer_id
                 WHERE s.id = :id
                 """ + suffix)
                 .param("id", id)
@@ -406,9 +411,74 @@ public class SubmissionRepository {
                 .update();
     }
 
+    public PageResponse<SubmissionSummary> findReviewPage(
+            String query,
+            SubmissionType type,
+            SubmissionStatus status,
+            int page,
+            int pageSize) {
+        boolean searching = query != null && !query.isBlank();
+        StringBuilder where = new StringBuilder(" WHERE 1 = 1\n");
+        if (searching) {
+            where.append("""
+                     AND (
+                         lower(s.title) LIKE :pattern ESCAPE '\\'
+                         OR lower(s.artist_line) LIKE :pattern ESCAPE '\\'
+                         OR lower(u.display_name) LIKE :pattern ESCAPE '\\'
+                     )
+                    """);
+        }
+        if (type != null) {
+            where.append(" AND s.type = :type\n");
+        }
+        if (status != null) {
+            where.append(" AND s.status = :status\n");
+        } else {
+            where.append(" AND s.status IN ('SUBMITTED', 'REVIEWING')\n");
+        }
+
+        String from = """
+                FROM submissions s
+                JOIN app_users u ON u.id = s.submitter_id
+                LEFT JOIN app_users reviewer ON reviewer.id = s.reviewer_id
+                """;
+        JdbcClient.StatementSpec count = jdbcClient.sql("SELECT count(*)\n" + from + where);
+        JdbcClient.StatementSpec rows = jdbcClient.sql("""
+                SELECT
+                """ + SUMMARY_COLUMNS + from + where + """
+                ORDER BY
+                    CASE s.status WHEN 'SUBMITTED' THEN 0 ELSE 1 END,
+                    s.submitted_at, s.id
+                LIMIT :limit OFFSET :offset
+                """);
+        if (searching) {
+            String pattern = SearchNormalizer.containsPattern(query);
+            count = count.param("pattern", pattern);
+            rows = rows.param("pattern", pattern);
+        }
+        if (type != null) {
+            count = count.param("type", type.name());
+            rows = rows.param("type", type.name());
+        }
+        if (status != null) {
+            count = count.param("status", status.name());
+            rows = rows.param("status", status.name());
+        }
+        long total = count.query(Long.class).single();
+        List<SubmissionSummary> items = rows
+                .param("limit", pageSize)
+                .param("offset", (long) (page - 1) * pageSize)
+                .query((resultSet, rowNumber) -> mapSummary(resultSet))
+                .list();
+        return new PageResponse<>(items, page, pageSize, total);
+    }
+
     private static SubmissionSummary mapSummary(ResultSet resultSet) throws SQLException {
         Long targetSongId = resultSet.getObject("target_song_id", Long.class);
         Long primaryArtistId = resultSet.getObject("primary_artist_id", Long.class);
+        Long reviewerId = resultSet.getObject("reviewer_id", Long.class);
+        Long resultSongId = resultSet.getObject("result_song_id", Long.class);
+        Long publishedRevisionId = resultSet.getObject("published_revision_id", Long.class);
         return new SubmissionSummary(
                 Long.toString(resultSet.getLong("id")),
                 Long.toString(resultSet.getLong("submitter_id")),
@@ -421,9 +491,15 @@ public class SubmissionRepository {
                 resultSet.getString("cover_color"),
                 resultSet.getString("status"),
                 resultSet.getString("submitter_message"),
+                resultSet.getString("reviewer_message"),
+                reviewerId == null ? null : reviewerId.toString(),
+                resultSet.getString("reviewer_name"),
+                resultSongId == null ? null : resultSongId.toString(),
+                publishedRevisionId == null ? null : publishedRevisionId.toString(),
                 instant(resultSet, "created_at"),
                 instant(resultSet, "updated_at"),
-                instant(resultSet, "submitted_at"));
+                instant(resultSet, "submitted_at"),
+                instant(resultSet, "reviewed_at"));
     }
 
     private static Instant instant(ResultSet resultSet, String column) throws SQLException {
