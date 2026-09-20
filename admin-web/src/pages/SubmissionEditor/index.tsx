@@ -42,6 +42,7 @@ import {
   TAG_VALUE_PREFIX,
   tagValue,
 } from '@/features/submissions/form-model';
+import SubmissionResourcePanel from './SubmissionResourcePanel';
 
 const typeLabels = {
   NEW_SONG: '新歌投稿',
@@ -557,24 +558,14 @@ export default function SubmissionEditorPage() {
             />
           </ProCard>
 
-          <ProCard title="资源状态" variant="outlined">
-            {detail.files.length > 0 ? (
-              <Space size={[8, 8]} wrap>
-                {detail.files.map((file) => (
-                  <Tag color={file.state === 'READY' ? 'success' : 'processing'} key={file.id}>
-                    {file.type} · {file.originalFilename} · {file.state}
-                  </Tag>
-                ))}
-              </Space>
-            ) : (
-              <Alert
-                title="尚无投稿资源"
-                description="实际上传、校验和默认存储目标在 Phase 5 接入；前端不会写死 B2、Cloudflare 或生产域名。元数据修改投稿不要求上传新资源。"
-                showIcon
-                type={detail.submission.type === 'EDIT_METADATA' ? 'info' : 'warning'}
-              />
-            )}
-          </ProCard>
+          <SubmissionResourcePanel
+            submissionId={id}
+            detail={detail}
+            editable={editable}
+            onChanged={async () => {
+              applyDetail(await getSubmission(id));
+            }}
+          />
         </ProForm>
       </Space>
     </PageContainer>

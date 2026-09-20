@@ -258,7 +258,7 @@ public class SubmissionRepository {
     public List<SubmissionDetail.FileRef> findFiles(long submissionId) {
         return jdbcClient.sql("""
                 SELECT id, type, provider, uri, original_filename,
-                       size, sha256, state
+                       mime_type, size, sha256, state
                 FROM submission_files
                 WHERE submission_id = :submissionId
                 ORDER BY type, id
@@ -270,6 +270,7 @@ public class SubmissionRepository {
                         resultSet.getString("provider"),
                         resultSet.getString("uri"),
                         resultSet.getString("original_filename"),
+                        resultSet.getString("mime_type"),
                         resultSet.getLong("size"),
                         resultSet.getString("sha256"),
                         resultSet.getString("state")))

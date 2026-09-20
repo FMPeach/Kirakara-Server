@@ -22,6 +22,19 @@ server {
         try_files $uri $uri/ /admin/index.html;
     }
 
+    # LOCAL mode accepts large media as a streaming request. Disable request
+    # buffering for this route so NGINX does not spool the entire upload first.
+    location ^~ /api/manage/uploads/local/ {
+        client_max_body_size 5g;
+        proxy_request_buffering off;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass http://kirakara_backend;
+    }
+
     location /api/manage/ {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -38,5 +51,12 @@ server {
 
     location /catalog/ {
         return 404;
+    }
+
+    # Required only when the active upload target is LOCAL. Keep the filesystem
+    # root aligned with KIRAKARA_STORAGE_LOCAL_ROOT.
+    location /media/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=86400" always;
     }
 }

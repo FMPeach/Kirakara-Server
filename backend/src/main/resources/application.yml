@@ -48,3 +48,9 @@ kirakara:
   catalog-import:
     enabled: false
     source: ""
+  storage:
+    local-root: ${KIRAKARA_STORAGE_LOCAL_ROOT:./var/media}
+    upload-session-ttl: ${KIRAKARA_STORAGE_UPLOAD_SESSION_TTL:30m}
+    s3:
+      access-key: ${KIRAKARA_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${KIRAKARA_STORAGE_S3_SECRET_KEY:}

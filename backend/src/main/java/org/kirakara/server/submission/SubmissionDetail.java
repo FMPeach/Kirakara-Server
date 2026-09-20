@@ -53,6 +53,7 @@ public record SubmissionDetail(
             String provider,
             String uri,
             String originalFilename,
+            String mimeType,
             long size,
             String sha256,
             String state) {

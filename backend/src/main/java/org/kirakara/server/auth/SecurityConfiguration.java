@@ -86,6 +86,13 @@ public class SecurityConfiguration {
                                 "/api/manage/auth/logout")
                                 .authenticated()
                         .requestMatchers("/api/manage/users/**").hasRole("ADMIN")
+                        .requestMatchers("/api/manage/storage/settings").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/manage/storage/status")
+                                .hasRole("SUBMITTER")
+                        .requestMatchers(
+                                "/api/manage/uploads/**",
+                                "/api/manage/assets/register-external")
+                                .hasRole("SUBMITTER")
                         .requestMatchers(
                                 "/api/manage/submissions",
                                 "/api/manage/submissions/**")

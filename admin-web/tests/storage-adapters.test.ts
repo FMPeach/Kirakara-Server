@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/features/auth/api', () => ({
+  ensureCsrfCookie: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/features/auth/csrf', () => ({
+  readCsrfToken: vi.fn(() => 'csrf-test-token'),
+}));
+vi.mock('@/services/kirakara/storageController', () => ({
+  getStorageSettings: vi.fn(),
+  getStorageStatus: vi.fn(),
+  updateStorageSettings: vi.fn(),
+}));
+vi.mock('@/services/kirakara/uploadController', () => ({
+  prepareUpload: vi.fn(),
+  confirmUpload: vi.fn(),
+}));
+vi.mock('@/services/kirakara/externalAssetController', () => ({
+  registerExternalAsset: vi.fn(),
+}));
+
+import {
+  registerExternalResource,
+  uploadSubmissionResource,
+} from '@/features/assets/api';
+import {
+  getStorageSettings,
+  updateStorageSettings,
+} from '@/features/storage/api';
+import { registerExternalAsset } from '@/services/kirakara/externalAssetController';
+import {
+  getStorageSettings as getStorageSettingsRequest,
+  updateStorageSettings as updateStorageSettingsRequest,
+} from '@/services/kirakara/storageController';
+import {
+  confirmUpload,
+  prepareUpload,
+} from '@/services/kirakara/uploadController';
+
+class FakeXmlHttpRequest {
+  static instances: FakeXmlHttpRequest[] = [];
+
+  method = '';
+  url = '';
+  status = 204;
+  withCredentials = false;
+  headers = new Map<string, string>();
+  upload: { onprogress?: (event: ProgressEvent) => void } = {};
+  onload?: () => void;
+  onerror?: () => void;
+  onabort?: () => void;
+
+  constructor() {
+    FakeXmlHttpRequest.instances.push(this);
+  }
+
+  open(method: string, url: string) {
+    this.method = method;
+    this.url = url;
+  }
+
+  setRequestHeader(name: string, value: string) {
+    this.headers.set(name, value);
+  }
+
+  send(file: File) {
+    this.upload.onprogress?.({
+      lengthComputable: true,
+      loaded: file.size,
+      total: file.size,
+    } as ProgressEvent);
+    this.onload?.();
+  }
+}
+
+describe('storage feature adapters', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    FakeXmlHttpRequest.instances = [];
+    vi.stubGlobal('XMLHttpRequest', FakeXmlHttpRequest);
+  });
+
+  it('keeps storage secrets outside the UI contract and maps safe defaults', async () => {
+    vi.mocked(getStorageSettingsRequest).mockResolvedValue({
+      activeMode: 'LOCAL',
+      localRoot: 'D:\\media',
+      localPublicBaseUri: '/media/',
+      s3CredentialsConfigured: false,
+      activeReady: true,
+      issues: [],
+    });
+
+    const settings = await getStorageSettings();
+
+    expect(settings).toMatchObject({
+      activeMode: 'LOCAL',
+      localPublicBaseUri: '/media/',
+      s3KeyPrefix: '',
+      s3PathStyle: true,
+      s3CredentialsConfigured: false,
+    });
+    expect(settings).not.toHaveProperty('accessKey');
+    expect(settings).not.toHaveProperty('secretKey');
+  });
+
+  it('passes only non-sensitive settings back to the generated client', async () => {
+    vi.mocked(updateStorageSettingsRequest).mockResolvedValue({
+      activeMode: 'S3',
+      localRoot: 'D:\\media',
+      localPublicBaseUri: '/media/',
+      s3Endpoint: 'https://s3.example.test',
+      s3Region: 'test-1',
+      s3Bucket: 'kirakara-test',
+      s3KeyPrefix: 'incoming/',
+      s3PublicBaseUri: 'https://media.example.test/',
+      s3PathStyle: true,
+      s3CredentialsConfigured: true,
+      activeReady: true,
+      issues: [],
+    });
+
+    await updateStorageSettings({
+      activeMode: 'S3',
+      localPublicBaseUri: '/media/',
+      s3Endpoint: 'https://s3.example.test',
+      s3Region: 'test-1',
+      s3Bucket: 'kirakara-test',
+      s3KeyPrefix: 'incoming',
+      s3PublicBaseUri: 'https://media.example.test/',
+      s3PathStyle: true,
+    });
+
+    expect(updateStorageSettingsRequest).toHaveBeenCalledWith(
+      expect.not.objectContaining({ accessKey: expect.anything(), secretKey: expect.anything() }),
+    );
+  });
+
+  it('uploads local resources with same-origin credentials and CSRF before confirming', async () => {
+    vi.mocked(prepareUpload).mockResolvedValue({
+      uploadId: '00000000-0000-0000-0000-000000000001',
+      assetType: 'krl',
+      provider: 'local',
+      method: 'PUT',
+      uploadUrl: '/api/manage/uploads/local/test',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    vi.mocked(confirmUpload).mockResolvedValue({
+      id: '9',
+      type: 'krl',
+      provider: 'local',
+      uri: '/media/submissions/1/krl/test.krl',
+      originalFilename: 'lyrics.krl',
+      mimeType: 'application/json',
+      size: 2,
+      sha256: 'a'.repeat(64),
+      state: 'READY',
+    });
+    const progress: number[] = [];
+    const file = new File(['{}'], 'lyrics.krl', { type: 'application/json' });
+
+    const resource = await uploadSubmissionResource('1', 'krl', file, (value) => {
+      progress.push(value);
+    });
+
+    const direct = FakeXmlHttpRequest.instances[0];
+    expect(direct).toMatchObject({ method: 'PUT', withCredentials: true });
+    expect(direct.headers.get('X-XSRF-TOKEN')).toBe('csrf-test-token');
+    expect(progress).toContain(100);
+    expect(confirmUpload).toHaveBeenCalledWith({
+      uploadId: '00000000-0000-0000-0000-000000000001',
+    });
+    expect(resource.sha256).toBe('a'.repeat(64));
+  });
+
+  it('does not attach cookies or CSRF to an object-storage signed URL', async () => {
+    vi.mocked(prepareUpload).mockResolvedValue({
+      uploadId: '00000000-0000-0000-0000-000000000002',
+      assetType: 'video',
+      provider: 's3',
+      method: 'PUT',
+      uploadUrl: 'https://s3.example.test/bucket/key?X-Amz-Signature=test',
+      headers: { 'Content-Type': 'video/mp4' },
+    });
+    vi.mocked(confirmUpload).mockResolvedValue({
+      id: '10',
+      type: 'video',
+      provider: 's3',
+      uri: 'https://media.example.test/key',
+      originalFilename: 'video.mp4',
+      mimeType: 'video/mp4',
+      size: 5,
+      state: 'READY',
+    });
+
+    await uploadSubmissionResource(
+      '1',
+      'video',
+      new File(['video'], 'video.mp4', { type: 'video/mp4' }),
+    );
+
+    const direct = FakeXmlHttpRequest.instances[0];
+    expect(direct.withCredentials).toBe(false);
+    expect(direct.headers.has('X-XSRF-TOKEN')).toBe(false);
+    expect(direct.headers.get('Content-Type')).toBe('video/mp4');
+  });
+
+  it('maps external registrations without inventing a hash', async () => {
+    vi.mocked(registerExternalAsset).mockResolvedValue({
+      id: '11',
+      type: 'cover',
+      provider: 'http',
+      uri: 'https://media.example.test/cover.jpg',
+      originalFilename: 'cover.jpg',
+      mimeType: 'image/jpeg',
+      size: 100,
+      state: 'READY',
+    });
+
+    const resource = await registerExternalResource({
+      submissionId: '1',
+      assetType: 'cover',
+      uri: 'https://media.example.test/cover.jpg',
+      originalFilename: 'cover.jpg',
+    });
+
+    expect(resource.sha256).toBeUndefined();
+  });
+});

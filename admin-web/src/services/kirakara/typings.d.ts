@@ -112,6 +112,10 @@ declare namespace API {
     usageCount?: number;
   };
 
+  type ConfirmUploadRequest = {
+    uploadId: string;
+  };
+
   type CreateUserRequest = {
     username: string;
     displayName: string;
@@ -281,9 +285,34 @@ declare namespace API {
     total?: number;
   };
 
+  type PreparedUploadResponse = {
+    uploadId?: string;
+    assetType?: "video" | "vocal" | "inst" | "cover" | "krl";
+    provider?: string;
+    method?: string;
+    uploadUrl?: string;
+    headers?: Record<string, any>;
+    expiresAt?: string;
+  };
+
+  type PrepareUploadRequest = {
+    submissionId: string;
+    assetType: "video" | "vocal" | "inst" | "cover" | "krl";
+    originalFilename: string;
+    mimeType: string;
+    size: number;
+  };
+
   type previewTagMergeParams = {
     id: string;
     targetId: string;
+  };
+
+  type RegisterExternalResourceRequest = {
+    submissionId: string;
+    assetType: "video" | "vocal" | "inst" | "cover" | "krl";
+    uri: string;
+    originalFilename: string;
   };
 
   type ResetPasswordRequest = {
@@ -320,6 +349,40 @@ declare namespace API {
     coverColor?: string;
     status?: string;
     playCount?: number;
+  };
+
+  type StorageSettingsUpdateRequest = {
+    activeMode: "LOCAL" | "S3";
+    localPublicBaseUri?: string;
+    s3Endpoint?: string;
+    s3Region?: string;
+    s3Bucket?: string;
+    s3KeyPrefix?: string;
+    s3PublicBaseUri?: string;
+    s3PathStyle: boolean;
+  };
+
+  type StorageSettingsView = {
+    activeMode?: "LOCAL" | "S3";
+    localRoot?: string;
+    localPublicBaseUri?: string;
+    s3Endpoint?: string;
+    s3Region?: string;
+    s3Bucket?: string;
+    s3KeyPrefix?: string;
+    s3PublicBaseUri?: string;
+    s3PathStyle?: boolean;
+    s3CredentialsConfigured?: boolean;
+    activeReady?: boolean;
+    issues?: string[];
+    updatedAt?: string;
+  };
+
+  type StorageStatusView = {
+    activeMode?: "LOCAL" | "S3";
+    provider?: string;
+    ready?: boolean;
+    issues?: string[];
   };
 
   type SubmissionArtistInput = {
@@ -379,6 +442,7 @@ declare namespace API {
     provider?: string;
     uri?: string;
     originalFilename?: string;
+    mimeType?: string;
     size?: number;
     sha256?: string;
     state?: string;
@@ -525,6 +589,10 @@ declare namespace API {
     displayName: string;
     status: "ACTIVE" | "DISABLED";
     roles: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
+  };
+
+  type uploadLocalResourceParams = {
+    uploadId: string;
   };
 
   type UserSummary = {

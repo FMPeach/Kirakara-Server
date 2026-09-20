@@ -12,6 +12,113 @@
     }
   ],
   "paths": {
+    "/api/manage/uploads/local/{uploadId}": {
+      "put": {
+        "tags": [
+          "upload-controller"
+        ],
+        "summary": "向本机开发存储写入资源",
+        "operationId": "uploadLocalResource",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Content-Length",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Content-Type",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/storage/settings": {
+      "get": {
+        "tags": [
+          "storage-controller"
+        ],
+        "summary": "读取存储设置",
+        "operationId": "getStorageSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageSettingsView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "storage-controller"
+        ],
+        "summary": "更新非敏感存储设置",
+        "operationId": "updateStorageSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageSettingsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageSettingsView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/users": {
       "get": {
         "tags": [
@@ -148,6 +255,78 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/uploads/prepare": {
+      "post": {
+        "tags": [
+          "upload-controller"
+        ],
+        "summary": "准备本机或 S3 兼容直传",
+        "operationId": "prepareUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedUploadResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/uploads/confirm": {
+      "post": {
+        "tags": [
+          "upload-controller"
+        ],
+        "summary": "检查上传结果并登记投稿资源",
+        "operationId": "confirmUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionFileView"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -656,6 +835,42 @@
             }
           }
         }
+      }
+    },
+    "/api/manage/assets/register-external": {
+      "post": {
+        "tags": [
+          "external-asset-controller"
+        ],
+        "summary": "检查并登记外部 HTTP 资源",
+        "operationId": "registerExternalAsset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterExternalResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionFileView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
       }
     },
     "/api/manage/artists": {
@@ -1233,6 +1448,32 @@
         }
       }
     },
+    "/api/manage/storage/status": {
+      "get": {
+        "tags": [
+          "storage-controller"
+        ],
+        "summary": "读取当前投稿存储状态",
+        "operationId": "getStorageStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageStatusView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/songs": {
       "get": {
         "tags": [
@@ -1524,6 +1765,107 @@
   },
   "components": {
     "schemas": {
+      "StorageSettingsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "activeMode": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "S3"
+            ]
+          },
+          "localPublicBaseUri": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "s3Endpoint": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "s3Region": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "s3Bucket": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "s3KeyPrefix": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "s3PublicBaseUri": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "s3PathStyle": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "activeMode",
+          "s3PathStyle"
+        ]
+      },
+      "StorageSettingsView": {
+        "type": "object",
+        "properties": {
+          "activeMode": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "S3"
+            ]
+          },
+          "localRoot": {
+            "type": "string"
+          },
+          "localPublicBaseUri": {
+            "type": "string"
+          },
+          "s3Endpoint": {
+            "type": "string"
+          },
+          "s3Region": {
+            "type": "string"
+          },
+          "s3Bucket": {
+            "type": "string"
+          },
+          "s3KeyPrefix": {
+            "type": "string"
+          },
+          "s3PublicBaseUri": {
+            "type": "string"
+          },
+          "s3PathStyle": {
+            "type": "boolean"
+          },
+          "s3CredentialsConfigured": {
+            "type": "boolean"
+          },
+          "activeReady": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CreateUserRequest": {
         "type": "object",
         "properties": {
@@ -1620,6 +1962,130 @@
         "required": [
           "password"
         ]
+      },
+      "PrepareUploadRequest": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[1-9][0-9]*"
+          },
+          "assetType": {
+            "type": "string",
+            "enum": [
+              "video",
+              "vocal",
+              "inst",
+              "cover",
+              "krl"
+            ]
+          },
+          "originalFilename": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "mimeType": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "assetType",
+          "mimeType",
+          "originalFilename",
+          "size",
+          "submissionId"
+        ]
+      },
+      "PreparedUploadResponse": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string"
+          },
+          "assetType": {
+            "type": "string",
+            "enum": [
+              "video",
+              "vocal",
+              "inst",
+              "cover",
+              "krl"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConfirmUploadRequest": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "uploadId"
+        ]
+      },
+      "SubmissionFileView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "originalFilename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
       },
       "TagAliasInput": {
         "type": "object",
@@ -1829,36 +2295,6 @@
           },
           "validation": {
             "$ref": "#/components/schemas/SubmissionValidation"
-          }
-        }
-      },
-      "SubmissionFileView": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "uri": {
-            "type": "string"
-          },
-          "originalFilename": {
-            "type": "string"
-          },
-          "size": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "sha256": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string"
           }
         }
       },
@@ -2150,6 +2586,42 @@
             }
           }
         }
+      },
+      "RegisterExternalResourceRequest": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[1-9][0-9]*"
+          },
+          "assetType": {
+            "type": "string",
+            "enum": [
+              "video",
+              "vocal",
+              "inst",
+              "cover",
+              "krl"
+            ]
+          },
+          "uri": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "originalFilename": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "assetType",
+          "originalFilename",
+          "submissionId",
+          "uri"
+        ]
       },
       "ArtistAliasInput": {
         "type": "object",
@@ -2650,6 +3122,30 @@
             "type": "integer",
             "format": "int64",
             "example": 136
+          }
+        }
+      },
+      "StorageStatusView": {
+        "type": "object",
+        "properties": {
+          "activeMode": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "S3"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -60,6 +60,13 @@ export default [
     component: './AuditLogs',
   },
   {
+    path: '/settings/storage',
+    name: '资源存储',
+    icon: 'CloudServerOutlined',
+    access: 'canAdmin',
+    component: './StorageSettings',
+  },
+  {
     path: '/users',
     name: '用户与权限',
     icon: 'TeamOutlined',

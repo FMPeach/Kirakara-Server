@@ -1,0 +1,313 @@
+package org.kirakara.server.asset;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.kirakara.server.audit.AuditLogService;
+import org.kirakara.server.auth.AuthenticatedUser;
+import org.kirakara.server.common.api.ApiException;
+import org.kirakara.server.common.api.PublicId;
+import org.kirakara.server.submission.SubmissionDetail;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.core.exception.SdkException;
+
+@Service
+public class UploadService {
+
+    private static final Duration MAX_PRESIGN_DURATION = Duration.ofDays(7);
+
+    private final UploadRepository repository;
+    private final StorageSettingsService storageSettingsService;
+    private final StorageProperties properties;
+    private final AssetUploadPolicy uploadPolicy;
+    private final UploadObjectKeyFactory objectKeyFactory;
+    private final LocalStorageAdapter localStorage;
+    private final S3CompatibleStorageAdapter s3Storage;
+    private final ExternalHttpResourceInspector externalInspector;
+    private final AuditLogService auditLogService;
+
+    public UploadService(
+            UploadRepository repository,
+            StorageSettingsService storageSettingsService,
+            StorageProperties properties,
+            AssetUploadPolicy uploadPolicy,
+            UploadObjectKeyFactory objectKeyFactory,
+            LocalStorageAdapter localStorage,
+            S3CompatibleStorageAdapter s3Storage,
+            ExternalHttpResourceInspector externalInspector,
+            AuditLogService auditLogService) {
+        this.repository = repository;
+        this.storageSettingsService = storageSettingsService;
+        this.properties = properties;
+        this.uploadPolicy = uploadPolicy;
+        this.objectKeyFactory = objectKeyFactory;
+        this.localStorage = localStorage;
+        this.s3Storage = s3Storage;
+        this.externalInspector = externalInspector;
+        this.auditLogService = auditLogService;
+    }
+
+    @Transactional
+    public PreparedUploadResponse prepare(
+            PrepareUploadRequest request, AuthenticatedUser actor) {
+        long submissionId = PublicId.parse(request.submissionId());
+        requireEditableSubmission(submissionId, actor.id());
+        String mimeType = uploadPolicy.normalizeMimeType(request.mimeType());
+        uploadPolicy.validate(
+                request.assetType(), request.originalFilename(), mimeType, request.size());
+        StorageSettings settings = storageSettingsService.requireActiveReady();
+        Duration ttl = validatedTtl();
+        Instant expiresAt = Instant.now().plus(ttl);
+        UUID uploadId = UUID.randomUUID();
+        String prefix = settings.activeMode() == StorageMode.S3
+                ? settings.s3KeyPrefix()
+                : "";
+        String objectKey = objectKeyFactory.create(
+                prefix, submissionId, request.assetType(), request.originalFilename());
+
+        String provider;
+        String publicUri;
+        String uploadUrl;
+        Map<String, String> headers;
+        if (settings.activeMode() == StorageMode.LOCAL) {
+            provider = "local";
+            publicUri = PublicUriBuilder.join(settings.localPublicBaseUri(), objectKey);
+            uploadUrl = "/api/manage/uploads/local/" + uploadId;
+            headers = Map.of("Content-Type", mimeType);
+        } else {
+            provider = "s3";
+            publicUri = PublicUriBuilder.join(settings.s3PublicBaseUri(), objectKey);
+            PresignedUploadTarget target = s3Storage.prepare(settings, objectKey, mimeType, ttl);
+            uploadUrl = target.url();
+            headers = target.headers();
+        }
+
+        UploadSession session = new UploadSession(
+                uploadId,
+                submissionId,
+                actor.id(),
+                request.assetType(),
+                settings.activeMode(),
+                provider,
+                settings.activeMode() == StorageMode.S3 ? settings.s3Endpoint() : null,
+                settings.activeMode() == StorageMode.S3 ? settings.s3Region() : null,
+                settings.activeMode() == StorageMode.S3 ? settings.s3Bucket() : null,
+                settings.activeMode() == StorageMode.S3 ? settings.s3PathStyle() : null,
+                objectKey,
+                publicUri,
+                request.originalFilename().strip(),
+                mimeType,
+                request.size(),
+                null,
+                null,
+                "PREPARED",
+                "DRAFT",
+                expiresAt);
+        repository.createSession(session);
+        auditLogService.record(
+                actor,
+                "SUBMISSION_UPLOAD_PREPARED",
+                "submission",
+                submissionId,
+                "准备上传 " + request.assetType().name() + " 到 " + provider);
+        return new PreparedUploadResponse(
+                uploadId.toString(),
+                request.assetType(),
+                provider,
+                "PUT",
+                uploadUrl,
+                headers,
+                expiresAt);
+    }
+
+    public void uploadLocal(
+            UUID uploadId,
+            long contentLength,
+            String contentType,
+            InputStream inputStream,
+            AuthenticatedUser actor) {
+        UploadSession session = requireSession(uploadId, actor.id());
+        ensureEditableAndUnexpired(session);
+        if (session.storageMode() != StorageMode.LOCAL) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "wrong_upload_target",
+                    "该上传会话不使用本机存储");
+        }
+        if (contentLength != session.expectedSize()) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "upload_size_mismatch",
+                    "请求体大小与准备上传时声明的大小不一致");
+        }
+        String actualMime = uploadPolicy.normalizeMimeType(contentType);
+        if (!actualMime.equals(session.mimeType())) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "upload_mime_mismatch",
+                    "请求 Content-Type 与准备上传时声明的类型不一致");
+        }
+        if (!repository.markUploading(uploadId)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "upload_not_writable",
+                    "上传会话已使用、过期或状态无效");
+        }
+        try {
+            StoredObjectMetadata metadata = localStorage.write(
+                    session.objectKey(), session.mimeType(), session.expectedSize(), inputStream);
+            repository.markUploaded(uploadId, metadata);
+        } catch (IOException exception) {
+            repository.markFailed(uploadId);
+            try {
+                localStorage.delete(session.objectKey());
+            } catch (IOException ignored) {
+                // The primary failure is returned; a non-existent partial file is harmless.
+            }
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "local_upload_failed",
+                    "本机资源写入失败或内容大小不匹配");
+        }
+    }
+
+    @Transactional
+    public SubmissionDetail.FileRef confirm(
+            ConfirmUploadRequest request, AuthenticatedUser actor) {
+        UploadSession session = requireSession(request.uploadId(), actor.id());
+        ensureEditableAndUnexpired(session);
+        if (session.state().equals("CONFIRMED")) {
+            return requireFile(session.submissionId(), session.assetType());
+        }
+
+        StoredObjectMetadata metadata;
+        try {
+            if (session.storageMode() == StorageMode.LOCAL) {
+                if (!session.state().equals("UPLOADED")) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "upload_not_complete",
+                            "本机文件尚未上传完成");
+                }
+                metadata = localStorage.head(session);
+            } else {
+                if (!session.state().equals("PREPARED")) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "upload_not_confirmable",
+                            "对象存储上传会话状态无效");
+                }
+                metadata = s3Storage.head(session);
+            }
+        } catch (IOException | SdkException exception) {
+            throw new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "uploaded_object_unavailable",
+                    "无法确认已上传资源，请检查上传是否完成");
+        }
+
+        String mimeType = uploadPolicy.normalizeMimeType(metadata.mimeType());
+        uploadPolicy.validate(
+                session.assetType(), session.originalFilename(), mimeType, metadata.size());
+        if (metadata.size() != session.expectedSize()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "uploaded_object_size_mismatch",
+                    "已上传资源大小与准备上传时声明的大小不一致");
+        }
+        StoredObjectMetadata trusted = new StoredObjectMetadata(
+                metadata.size(),
+                mimeType,
+                session.storageMode() == StorageMode.LOCAL ? metadata.sha256() : null);
+        repository.upsertSubmissionFile(session, trusted);
+        repository.markConfirmed(session.id());
+        auditLogService.record(
+                actor,
+                "SUBMISSION_RESOURCE_CONFIRMED",
+                "submission",
+                session.submissionId(),
+                "确认 " + session.assetType().name() + " 资源（" + session.provider() + "）");
+        return requireFile(session.submissionId(), session.assetType());
+    }
+
+    @Transactional
+    public SubmissionDetail.FileRef registerExternal(
+            RegisterExternalResourceRequest request, AuthenticatedUser actor) {
+        long submissionId = PublicId.parse(request.submissionId());
+        requireEditableSubmission(submissionId, actor.id());
+        String normalizedUri = externalInspector.validatePublicUri(request.uri()).toASCIIString();
+        StoredObjectMetadata inspected = externalInspector.inspect(normalizedUri);
+        String mimeType = uploadPolicy.normalizeMimeType(inspected.mimeType());
+        uploadPolicy.validate(
+                request.assetType(), request.originalFilename(), mimeType, inspected.size());
+        repository.upsertExternalFile(
+                submissionId,
+                request.assetType(),
+                normalizedUri,
+                request.originalFilename().strip(),
+                new StoredObjectMetadata(inspected.size(), mimeType, null));
+        auditLogService.record(
+                actor,
+                "SUBMISSION_EXTERNAL_RESOURCE_REGISTERED",
+                "submission",
+                submissionId,
+                "登记外部 HTTP " + request.assetType().name() + " 资源");
+        return requireFile(submissionId, request.assetType());
+    }
+
+    private void requireEditableSubmission(long submissionId, long actorId) {
+        String status = repository.findOwnedSubmissionStatus(submissionId, actorId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "submission_not_found", "投稿不存在"));
+        if (!status.equals("DRAFT")) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "submission_not_editable",
+                    "只有草稿状态的投稿可以修改资源");
+        }
+    }
+
+    private UploadSession requireSession(UUID uploadId, long actorId) {
+        return repository.findOwnedSession(uploadId, actorId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "upload_not_found", "上传会话不存在"));
+    }
+
+    private void ensureEditableAndUnexpired(UploadSession session) {
+        if (!session.submissionStatus().equals("DRAFT")) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "submission_not_editable",
+                    "只有草稿状态的投稿可以修改资源");
+        }
+        if (session.expired(Instant.now())) {
+            repository.markExpired(session.id());
+            throw new ApiException(
+                    HttpStatus.GONE, "upload_expired", "上传会话已过期，请重新准备上传");
+        }
+    }
+
+    private SubmissionDetail.FileRef requireFile(long submissionId, AssetType type) {
+        return repository.findSubmissionFile(submissionId, type)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "resource_registration_failed",
+                        "资源登记失败"));
+    }
+
+    private Duration validatedTtl() {
+        Duration ttl = properties.getUploadSessionTtl();
+        if (ttl == null || ttl.isZero() || ttl.isNegative() || ttl.compareTo(MAX_PRESIGN_DURATION) > 0) {
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "invalid_storage_configuration",
+                    "上传会话有效期配置无效");
+        }
+        return ttl;
+    }
+}

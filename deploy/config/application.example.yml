@@ -20,6 +20,12 @@ kirakara:
       username: ${KIRAKARA_BOOTSTRAP_ADMIN_USERNAME:}
       password: ${KIRAKARA_BOOTSTRAP_ADMIN_PASSWORD:}
       display-name: ${KIRAKARA_BOOTSTRAP_ADMIN_DISPLAY_NAME:}
+  storage:
+    local-root: ${KIRAKARA_STORAGE_LOCAL_ROOT:/srv/kirakara/media}
+    upload-session-ttl: ${KIRAKARA_STORAGE_UPLOAD_SESSION_TTL:30m}
+    s3:
+      access-key: ${KIRAKARA_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${KIRAKARA_STORAGE_S3_SECRET_KEY:}
 
 # This file contains no credentials. Supply secrets through the deployment
 # environment or the target platform's secret store.

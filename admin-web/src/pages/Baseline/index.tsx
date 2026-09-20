@@ -40,13 +40,13 @@ export default function BaselinePage() {
   return (
     <PageContainer
       title="工程和契约基线"
-      subTitle="Phase 0-4"
+      subTitle="Phase 0-5"
       extra={<Tag color="success" icon={<CheckCircleFilled />}>精简模板</Tag>}
     >
       <Space className={styles.content} orientation="vertical" size={20}>
         <Alert
           title="后台骨架已就绪"
-          description="工程基线、账户权限、目录管理与投稿草稿已经就绪；审核与资源上传将在后续阶段实现。生产环境由 NGINX 托管本页面，不需要 Node.js。"
+          description="工程基线、账户权限、目录管理、投稿草稿与可切换资源存储已经就绪；审核与发布将在后续阶段实现。生产环境由 NGINX 托管本页面，不需要 Node.js。"
           showIcon
           type="success"
         />

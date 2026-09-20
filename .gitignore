@@ -15,6 +15,7 @@ application-local.yaml
 # Java / Maven
 backend/target/
 backend/.flattened-pom.xml
+backend/var/
 
 # Frontend
 admin-web/node_modules/

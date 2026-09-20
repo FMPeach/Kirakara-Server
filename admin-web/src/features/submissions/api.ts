@@ -80,6 +80,7 @@ export interface SubmissionDetailView {
     provider: string;
     uri: string;
     originalFilename: string;
+    mimeType?: string;
     size: number;
     sha256?: string;
     state: string;
@@ -230,6 +231,7 @@ function toDetail(response: API.SubmissionDetail): SubmissionDetailView {
       provider: required(file.provider, '投稿文件响应缺少存储提供方'),
       uri: required(file.uri, '投稿文件响应缺少 URI'),
       originalFilename: required(file.originalFilename, '投稿文件响应缺少文件名'),
+      mimeType: file.mimeType,
       size: file.size ?? 0,
       sha256: file.sha256,
       state: required(file.state, '投稿文件响应缺少状态'),

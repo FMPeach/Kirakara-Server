@@ -93,7 +93,7 @@ function CreateSubmissionModal({ reload }: { reload: () => void }) {
         {({ type }) =>
           type === 'NEW_SONG' ? (
             <Typography.Paragraph type="secondary">
-              新歌从空白草稿开始；资源上传会在 Phase 5 接入。
+              新歌从空白草稿开始；创建后可在编辑页填写元数据并上传或登记资源。
             </Typography.Paragraph>
           ) : (
             <ProFormSelect

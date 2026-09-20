@@ -400,14 +400,14 @@ public class SubmissionService {
                 issues.add(error(
                         "required_resources_missing",
                         "files",
-                        "新歌缺少发布所需资源；资源上传将在 Phase 5 接入"));
+                        "新歌缺少发布所需资源，请上传或登记资源"));
             }
         } else if (type == SubmissionType.REPLACE_MEDIA && readyTypes.isEmpty()) {
             missingResources.add("replacement");
             issues.add(error(
                     "replacement_resource_missing",
                     "files",
-                    "资源替换投稿至少需要一个就绪资源；资源上传将在 Phase 5 接入"));
+                    "资源替换投稿至少需要一个就绪资源"));
         }
 
         boolean valid = issues.stream().noneMatch(issue -> issue.level().equals("ERROR"));
