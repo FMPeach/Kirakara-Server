@@ -44,6 +44,26 @@ server {
         proxy_pass http://kirakara_backend;
     }
 
+    # Compatibility with the original Python mock server. These are exact
+    # redirects to fixed files, not dynamic App catalog APIs. Query strings
+    # such as ?r=<timestamp> and the legacy rankings ?category=<id> survive
+    # the redirect; clients select the matching ranking from the returned list.
+    location = /api/catalog/artists {
+        return 308 /catalog/artists.json$is_args$args;
+    }
+
+    location = /api/catalog/songs {
+        return 308 /catalog/songs.json$is_args$args;
+    }
+
+    location = /api/catalog/categories {
+        return 308 /catalog/categories.json$is_args$args;
+    }
+
+    location = /api/catalog/rankings {
+        return 308 /catalog/rankings.json$is_args$args;
+    }
+
     location ~ ^/catalog/(artists|songs|categories|rankings)\.json$ {
         try_files $uri =404;
         add_header Cache-Control "public, max-age=300" always;

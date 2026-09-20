@@ -20,6 +20,11 @@ kirakara:
       username: ${KIRAKARA_BOOTSTRAP_ADMIN_USERNAME:}
       password: ${KIRAKARA_BOOTSTRAP_ADMIN_PASSWORD:}
       display-name: ${KIRAKARA_BOOTSTRAP_ADMIN_DISPLAY_NAME:}
+  publication:
+    output-directory: ${KIRAKARA_CATALOG_OUTPUT_DIRECTORY:/srv/kirakara/catalog}
+    auto-publish: ${KIRAKARA_CATALOG_AUTO_PUBLISH:true}
+    retry-on-startup: ${KIRAKARA_CATALOG_RETRY_ON_STARTUP:true}
+    ranking-limit: ${KIRAKARA_CATALOG_RANKING_LIMIT:100}
   storage:
     local-root: ${KIRAKARA_STORAGE_LOCAL_ROOT:/srv/kirakara/media}
     upload-session-ttl: ${KIRAKARA_STORAGE_UPLOAD_SESSION_TTL:30m}

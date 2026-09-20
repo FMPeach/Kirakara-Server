@@ -9,6 +9,7 @@ import * as tagController from "./tagController";
 import * as submissionController from "./submissionController";
 import * as songController from "./songController";
 import * as submissionReviewController from "./submissionReviewController";
+import * as catalogPublicationController from "./catalogPublicationController";
 import * as categoryController from "./categoryController";
 import * as authController from "./authController";
 import * as externalAssetController from "./externalAssetController";
@@ -23,6 +24,7 @@ export default {
   submissionController,
   songController,
   submissionReviewController,
+  catalogPublicationController,
   categoryController,
   authController,
   externalAssetController,

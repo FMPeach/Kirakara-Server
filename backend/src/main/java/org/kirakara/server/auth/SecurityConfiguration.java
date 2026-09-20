@@ -86,6 +86,7 @@ public class SecurityConfiguration {
                                 "/api/manage/auth/logout")
                                 .authenticated()
                         .requestMatchers("/api/manage/users/**").hasRole("ADMIN")
+                        .requestMatchers("/api/manage/publication/**").hasRole("ADMIN")
                         .requestMatchers("/api/manage/storage/settings").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/manage/storage/status")
                                 .hasRole("SUBMITTER")

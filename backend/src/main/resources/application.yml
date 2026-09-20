@@ -48,6 +48,11 @@ kirakara:
   catalog-import:
     enabled: false
     source: ""
+  publication:
+    output-directory: ${KIRAKARA_CATALOG_OUTPUT_DIRECTORY:./var/catalog}
+    auto-publish: ${KIRAKARA_CATALOG_AUTO_PUBLISH:true}
+    retry-on-startup: ${KIRAKARA_CATALOG_RETRY_ON_STARTUP:true}
+    ranking-limit: ${KIRAKARA_CATALOG_RANKING_LIMIT:100}
   storage:
     local-root: ${KIRAKARA_STORAGE_LOCAL_ROOT:./var/media}
     upload-session-ttl: ${KIRAKARA_STORAGE_UPLOAD_SESSION_TTL:30m}

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.kirakara.server.common.text.SearchNormalizer;
+import org.kirakara.server.publication.CatalogStateRepository;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,10 +26,15 @@ public class CatalogFixtureImportService {
 
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
+    private final CatalogStateRepository catalogStateRepository;
 
-    public CatalogFixtureImportService(JdbcClient jdbcClient, ObjectMapper objectMapper) {
+    public CatalogFixtureImportService(
+            JdbcClient jdbcClient,
+            ObjectMapper objectMapper,
+            CatalogStateRepository catalogStateRepository) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;
+        this.catalogStateRepository = catalogStateRepository;
     }
 
     @Transactional
@@ -65,11 +71,7 @@ public class CatalogFixtureImportService {
         synchronizeExplicitIdentity("categories");
         synchronizeExplicitIdentity("artists");
         synchronizeExplicitIdentity("songs");
-        jdbcClient.sql("""
-                UPDATE catalog_state
-                SET dirty_at = CURRENT_TIMESTAMP, last_error = NULL
-                WHERE id = 1
-                """).update();
+        catalogStateRepository.markDirty();
 
         long totalTags = jdbcClient.sql("SELECT count(*) FROM tags")
                 .query(Long.class)

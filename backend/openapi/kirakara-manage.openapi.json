@@ -937,6 +937,32 @@
         ]
       }
     },
+    "/api/manage/publication/rebuild": {
+      "post": {
+        "tags": [
+          "catalog-publication-controller"
+        ],
+        "summary": "异步重新生成固定静态曲库",
+        "operationId": "rebuildCatalog",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationStatusView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/categories": {
       "get": {
         "tags": [
@@ -2036,6 +2062,32 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PageResponseSubmissionSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/publication/status": {
+      "get": {
+        "tags": [
+          "catalog-publication-controller"
+        ],
+        "summary": "读取静态曲库发布状态",
+        "operationId": "getPublicationStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationStatusView"
                 }
               }
             }
@@ -3161,6 +3213,43 @@
             "type": "string",
             "maxLength": 2000,
             "minLength": 0
+          }
+        }
+      },
+      "PublicationStatusView": {
+        "type": "object",
+        "properties": {
+          "dirty": {
+            "type": "boolean"
+          },
+          "publishing": {
+            "type": "boolean"
+          },
+          "filesReady": {
+            "type": "boolean"
+          },
+          "dirtyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastPublishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "publicBasePath": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rankingSource": {
+            "type": "string"
           }
         }
       },

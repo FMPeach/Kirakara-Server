@@ -90,6 +90,13 @@ export default [
     component: './StorageSettings',
   },
   {
+    path: '/settings/publication',
+    name: '静态曲库发布',
+    icon: 'CloudUploadOutlined',
+    access: 'canAdmin',
+    component: './PublicationStatus',
+  },
+  {
     path: '/users',
     name: '用户与权限',
     icon: 'TeamOutlined',

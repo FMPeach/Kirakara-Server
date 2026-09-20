@@ -366,6 +366,18 @@ declare namespace API {
     targetId: string;
   };
 
+  type PublicationStatusView = {
+    dirty?: boolean;
+    publishing?: boolean;
+    filesReady?: boolean;
+    dirtyAt?: string;
+    lastPublishedAt?: string;
+    lastError?: string;
+    publicBasePath?: string;
+    files?: string[];
+    rankingSource?: string;
+  };
+
   type RegisterExternalResourceRequest = {
     submissionId: string;
     assetType: "video" | "vocal" | "inst" | "cover" | "krl";

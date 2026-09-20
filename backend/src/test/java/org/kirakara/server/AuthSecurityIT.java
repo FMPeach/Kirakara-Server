@@ -136,6 +136,9 @@ class AuthSecurityIT {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/manage/users").cookie(reviewer.sessionCookie()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/manage/publication/status")
+                        .cookie(reviewer.sessionCookie()))
+                .andExpect(status().isForbidden());
 
         LoginSession admin = login("admin", PASSWORD);
         mockMvc.perform(get("/api/manage/auth/me").cookie(admin.sessionCookie()))
@@ -146,6 +149,10 @@ class AuthSecurityIT {
         mockMvc.perform(get("/api/manage/users").cookie(admin.sessionCookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(3));
+        mockMvc.perform(get("/api/manage/publication/status")
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rankingSource").value("FIXED_SONG_STATS"));
     }
 
     @Test
