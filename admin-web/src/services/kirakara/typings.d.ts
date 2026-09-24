@@ -150,6 +150,23 @@ declare namespace API {
     songId: string;
   };
 
+  type CategoryMergePreview = {
+    source?: CategoryView;
+    target?: CategoryView;
+    sourceUsageCount?: number;
+    targetUsageCount?: number;
+    overlappingUsageCount?: number;
+    movedUsageCount?: number;
+    sourceSubmissionCount?: number;
+    targetSubmissionCount?: number;
+    overlappingSubmissionCount?: number;
+    movedSubmissionCount?: number;
+  };
+
+  type CategoryMergeRequest = {
+    targetId: string;
+  };
+
   type CategoryMutationRequest = {
     type: string;
     name: string;
@@ -337,6 +354,10 @@ declare namespace API {
     id: string;
   };
 
+  type mergeCategoryParams = {
+    id: string;
+  };
+
   type mergeTagParams = {
     id: string;
   };
@@ -417,6 +438,11 @@ declare namespace API {
     originalFilename: string;
     mimeType: string;
     size: number;
+  };
+
+  type previewCategoryMergeParams = {
+    id: string;
+    targetId: string;
   };
 
   type previewTagDeleteParams = {

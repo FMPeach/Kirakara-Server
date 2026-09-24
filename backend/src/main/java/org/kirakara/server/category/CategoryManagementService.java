@@ -1,5 +1,6 @@
 package org.kirakara.server.category;
 
+import java.util.Set;
 import org.kirakara.server.audit.AuditLogService;
 import org.kirakara.server.auth.AuthenticatedUser;
 import org.kirakara.server.common.api.ApiException;
@@ -84,6 +85,53 @@ public class CategoryManagementService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public CategoryMergePreview previewMerge(String sourcePublicId, String targetPublicId) {
+        long sourceId = PublicId.parse(sourcePublicId);
+        long targetId = PublicId.parse(targetPublicId);
+        return validateMergePreview(
+                repository.mergePreview(sourceId, targetId), sourceId, targetId);
+    }
+
+    @Transactional
+    public CategoryView merge(
+            String sourcePublicId,
+            CategoryMergeRequest request,
+            AuthenticatedUser actor) {
+        long sourceId = PublicId.parse(sourcePublicId);
+        long targetId = PublicId.parse(request.targetId());
+        if (sourceId == targetId) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "category_merge_same",
+                    "分类不能合并到自身");
+        }
+        repository.lockIds(Set.of(sourceId, targetId));
+        CategoryMergePreview preview = validateMergePreview(
+                repository.mergePreview(sourceId, targetId), sourceId, targetId);
+        try {
+            repository.mergeCatalogLinks(preview.source().type(), sourceId, targetId);
+            repository.mergeSubmissionLinks(sourceId, targetId);
+            repository.deleteCategory(sourceId);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "category_merge_conflict",
+                    "分类关联已发生变化，请刷新后重试");
+        }
+        catalogStateRepository.markDirty();
+        auditLogService.record(
+                actor,
+                "CATEGORY_MERGED",
+                "category",
+                sourceId,
+                "将分类“" + preview.source().name() + "”合并到“"
+                        + preview.target().name() + "”，迁移 "
+                        + preview.movedUsageCount() + " 条曲库关联和 "
+                        + preview.movedSubmissionCount() + " 条投稿关联");
+        return repository.findById(targetId).orElseThrow();
+    }
+
     private static String cleanNullable(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }
@@ -93,5 +141,34 @@ public class CategoryManagementService {
                 HttpStatus.CONFLICT,
                 "category_duplicate",
                 "同类型下已存在相同分类名称");
+    }
+
+    private static CategoryMergePreview validateMergePreview(
+            CategoryMergePreview preview, long sourceId, long targetId) {
+        if (sourceId == targetId) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "category_merge_same",
+                    "分类不能合并到自身");
+        }
+        if (preview == null) {
+            throw new ApiException(
+                    HttpStatus.NOT_FOUND,
+                    "category_not_found",
+                    "源分类或目标分类不存在");
+        }
+        if (!preview.source().type().equals(preview.target().type())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "category_merge_type_mismatch",
+                    "只能合并用途相同的分类");
+        }
+        if (CategoryStatus.valueOf(preview.target().status()) != CategoryStatus.ACTIVE) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "category_merge_target_inactive",
+                    "目标分类必须是启用状态");
+        }
+        return preview;
     }
 }

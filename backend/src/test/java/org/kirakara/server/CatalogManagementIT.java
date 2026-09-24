@@ -23,6 +23,7 @@ import org.kirakara.server.artist.RejectArtistRequest;
 import org.kirakara.server.auth.LoginRequest;
 import org.kirakara.server.auth.Role;
 import org.kirakara.server.auth.UserAdminService;
+import org.kirakara.server.category.CategoryMergeRequest;
 import org.kirakara.server.category.CategoryMutationRequest;
 import org.kirakara.server.category.CategoryStatus;
 import org.kirakara.server.tag.TagAliasInput;
@@ -179,6 +180,106 @@ class CatalogManagementIT {
         assertThat(auditActionCount("ARTIST_UPDATED")).isEqualTo(1);
         assertThat(auditActionCount("CATEGORY_CREATED")).isEqualTo(1);
         assertThat(auditActionCount("CATEGORY_UPDATED")).isEqualTo(1);
+        assertThat(catalogDirtyAt()).isNotNull();
+    }
+
+    @Test
+    void mergesCategoriesOfTheSameTypeAndDeduplicatesAllLinks() throws Exception {
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        String sourceId = idFrom(postJson(
+                "/api/manage/categories",
+                new CategoryMutationRequest(
+                        "song", "旧歌曲分类", null, 10, CategoryStatus.ACTIVE),
+                admin.sessionCookie(),
+                adminCsrf));
+        String targetId = idFrom(postJson(
+                "/api/manage/categories",
+                new CategoryMutationRequest(
+                        "song", "标准歌曲分类", null, 20, CategoryStatus.ACTIVE),
+                admin.sessionCookie(),
+                adminCsrf));
+        String artistCategoryId = idFrom(postJson(
+                "/api/manage/categories",
+                new CategoryMutationRequest(
+                        "artist", "歌手分组", null, 30, CategoryStatus.ACTIVE),
+                admin.sessionCookie(),
+                adminCsrf));
+
+        mockMvc.perform(get("/api/manage/categories")
+                        .cookie(admin.sessionCookie())
+                        .param("type", "song"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+        mockMvc.perform(get("/api/manage/categories/{id}/merge-preview", sourceId)
+                        .cookie(admin.sessionCookie())
+                        .param("targetId", artistCategoryId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("category_merge_type_mismatch"));
+
+        LoginSession submitter = login("submitter");
+        mockMvc.perform(get("/api/manage/categories/{id}/merge-preview", sourceId)
+                        .cookie(submitter.sessionCookie())
+                        .param("targetId", targetId))
+                .andExpect(status().isForbidden());
+
+        long songOne = insertSong("仅旧分类");
+        long songTwo = insertSong("新旧分类重叠");
+        linkSongCategory(songOne, sourceId);
+        linkSongCategory(songTwo, sourceId);
+        linkSongCategory(songTwo, targetId);
+
+        long adminId = jdbcClient.sql(
+                        "SELECT id FROM app_users WHERE username = 'admin'")
+                .query(Long.class)
+                .single();
+        long submissionOne = insertSubmission(adminId, "仅旧分类投稿");
+        long submissionTwo = insertSubmission(adminId, "新旧分类重叠投稿");
+        linkSubmissionCategory(submissionOne, sourceId);
+        linkSubmissionCategory(submissionTwo, sourceId);
+        linkSubmissionCategory(submissionTwo, targetId);
+
+        mockMvc.perform(get("/api/manage/categories/{id}/merge-preview", sourceId)
+                        .cookie(admin.sessionCookie())
+                        .param("targetId", targetId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceUsageCount").value(2))
+                .andExpect(jsonPath("$.targetUsageCount").value(1))
+                .andExpect(jsonPath("$.overlappingUsageCount").value(1))
+                .andExpect(jsonPath("$.movedUsageCount").value(1))
+                .andExpect(jsonPath("$.sourceSubmissionCount").value(2))
+                .andExpect(jsonPath("$.targetSubmissionCount").value(1))
+                .andExpect(jsonPath("$.overlappingSubmissionCount").value(1))
+                .andExpect(jsonPath("$.movedSubmissionCount").value(1));
+
+        mockMvc.perform(post("/api/manage/categories/{id}/merge", sourceId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CategoryMergeRequest(targetId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(targetId));
+
+        assertThat(jdbcClient.sql("SELECT count(*) FROM categories WHERE id = :id")
+                        .param("id", Long.parseLong(sourceId))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql(
+                        "SELECT count(*) FROM song_categories WHERE category_id = :id")
+                        .param("id", Long.parseLong(targetId))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+        assertThat(jdbcClient.sql(
+                        "SELECT count(*) FROM submission_categories WHERE category_id = :id")
+                        .param("id", Long.parseLong(targetId))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+        assertThat(auditActionCount("CATEGORY_CREATED")).isEqualTo(3);
+        assertThat(auditActionCount("CATEGORY_MERGED")).isEqualTo(1);
         assertThat(catalogDirtyAt()).isNotNull();
     }
 
@@ -504,6 +605,38 @@ class CatalogManagementIT {
                 .param("songId", songId)
                 .param("tagId", Long.parseLong(tagId))
                 .param("sortOrder", order)
+                .update();
+    }
+
+    private void linkSongCategory(long songId, String categoryId) {
+        jdbcClient.sql("""
+                INSERT INTO song_categories (song_id, category_id)
+                VALUES (:songId, :categoryId)
+                """)
+                .param("songId", songId)
+                .param("categoryId", Long.parseLong(categoryId))
+                .update();
+    }
+
+    private long insertSubmission(long submitterId, String title) {
+        return jdbcClient.sql("""
+                INSERT INTO submissions (submitter_id, type, title, artist_line)
+                VALUES (:submitterId, 'NEW_SONG', :title, '')
+                RETURNING id
+                """)
+                .param("submitterId", submitterId)
+                .param("title", title)
+                .query(Long.class)
+                .single();
+    }
+
+    private void linkSubmissionCategory(long submissionId, String categoryId) {
+        jdbcClient.sql("""
+                INSERT INTO submission_categories (submission_id, category_id)
+                VALUES (:submissionId, :categoryId)
+                """)
+                .param("submissionId", submissionId)
+                .param("categoryId", Long.parseLong(categoryId))
                 .update();
     }
 

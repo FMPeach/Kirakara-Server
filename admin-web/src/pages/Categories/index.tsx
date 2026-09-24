@@ -1,4 +1,4 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { MergeOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   ModalForm,
@@ -10,11 +10,13 @@ import {
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
-import { App, Button } from 'antd';
+import { App, Button, Descriptions } from 'antd';
 import { useRef } from 'react';
 import {
   createCategory,
   listCategories,
+  mergeCategory,
+  previewCategoryMerge,
   type CategoryMutationInput,
   type CategoryType,
   type CategoryView,
@@ -106,6 +108,97 @@ function CategoryModal({
   );
 }
 
+function MergeCategoryModal({
+  source,
+  reload,
+}: {
+  source: CategoryView;
+  reload: () => void;
+}) {
+  const { message, modal } = App.useApp();
+  return (
+    <ModalForm<{ targetId: string }>
+      title={`合并分类 ${source.name}`}
+      trigger={
+        <Button danger icon={<MergeOutlined />} type="link">
+          合并
+        </Button>
+      }
+      modalProps={{ destroyOnHidden: true }}
+      submitter={{ searchConfig: { submitText: '预览影响' } }}
+      onFinish={async ({ targetId }) => {
+        if (targetId === source.id) {
+          message.warning('不能合并到自身');
+          return false;
+        }
+        try {
+          const preview = await previewCategoryMerge(source.id, targetId);
+          const confirmed = await new Promise<boolean>((resolve) => {
+            modal.confirm({
+              title: `确认将“${preview.source.name}”合并到“${preview.target.name}”？`,
+              icon: <MergeOutlined />,
+              width: 620,
+              content: (
+                <Descriptions
+                  bordered
+                  column={2}
+                  items={[
+                    { key: 'source', label: '源分类曲库关联', children: preview.sourceUsageCount },
+                    { key: 'target', label: '目标分类曲库关联', children: preview.targetUsageCount },
+                    { key: 'overlap', label: '重复曲库关联', children: preview.overlappingUsageCount },
+                    { key: 'moved', label: '实际迁移曲库关联', children: preview.movedUsageCount },
+                    { key: 'source-submission', label: '源分类投稿关联', children: preview.sourceSubmissionCount },
+                    { key: 'target-submission', label: '目标分类投稿关联', children: preview.targetSubmissionCount },
+                    { key: 'overlap-submission', label: '重复投稿关联', children: preview.overlappingSubmissionCount },
+                    { key: 'moved-submission', label: '实际迁移投稿关联', children: preview.movedSubmissionCount },
+                  ]}
+                  size="small"
+                />
+              ),
+              okText: '再次确认并合并',
+              okButtonProps: { danger: true },
+              cancelText: '取消',
+              onOk: async () => {
+                await mergeCategory(source.id, targetId);
+                resolve(true);
+              },
+              onCancel: () => resolve(false),
+            });
+          });
+          if (confirmed) {
+            message.success('分类已合并，关联已去重迁移');
+            reload();
+          }
+          return confirmed;
+        } catch {
+          message.error('合并失败，目标必须是同用途的启用分类');
+          return false;
+        }
+      }}
+    >
+      <ProFormSelect
+        label="目标分类"
+        name="targetId"
+        showSearch
+        debounceTime={300}
+        request={async ({ keyWords }) => {
+          const response = await listCategories({
+            query: keyWords?.trim() || undefined,
+            type: source.type,
+            page: 1,
+            pageSize: 100,
+          });
+          return response.items
+            .filter((category) =>
+              category.status === 'ACTIVE' && category.id !== source.id)
+            .map((category) => ({ label: category.name, value: category.id }));
+        }}
+        rules={[{ required: true, message: '请选择目标分类' }]}
+      />
+    </ModalForm>
+  );
+}
+
 export default function CategoriesPage() {
   const actionRef = useRef<ActionType | undefined>(undefined);
   const reload = () => void actionRef.current?.reload();
@@ -136,9 +229,10 @@ export default function CategoriesPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: 80,
+      width: 150,
       render: (_, category) => [
         <CategoryModal category={category} key="edit" reload={reload} />,
+        <MergeCategoryModal key="merge" reload={reload} source={category} />,
       ],
     },
   ];

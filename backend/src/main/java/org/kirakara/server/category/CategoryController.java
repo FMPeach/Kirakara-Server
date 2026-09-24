@@ -61,4 +61,21 @@ public class CategoryController {
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return managementService.update(id, request, actor);
     }
+
+    @Operation(operationId = "previewCategoryMerge", summary = "预览分类合并影响")
+    @GetMapping("/{id}/merge-preview")
+    public CategoryMergePreview previewMerge(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @RequestParam @Pattern(regexp = "[1-9][0-9]*") String targetId) {
+        return managementService.previewMerge(id, targetId);
+    }
+
+    @Operation(operationId = "mergeCategory", summary = "迁移关联并合并同用途分类")
+    @PostMapping("/{id}/merge")
+    public CategoryView merge(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @Valid @RequestBody CategoryMergeRequest request,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return managementService.merge(id, request, actor);
+    }
 }

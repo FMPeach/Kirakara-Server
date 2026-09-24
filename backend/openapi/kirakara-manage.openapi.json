@@ -1139,6 +1139,53 @@
         ]
       }
     },
+    "/api/manage/categories/{id}/merge": {
+      "post": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "迁移关联并合并同用途分类",
+        "operationId": "mergeCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/auth/logout": {
       "post": {
         "tags": [
@@ -2388,6 +2435,52 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicationStatusView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/categories/{id}/merge-preview": {
+      "get": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "预览分类合并影响",
+        "operationId": "previewCategoryMerge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryMergePreview"
                 }
               }
             }
@@ -3701,6 +3794,19 @@
           }
         }
       },
+      "CategoryMergeRequest": {
+        "type": "object",
+        "properties": {
+          "targetId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[1-9][0-9]*"
+          }
+        },
+        "required": [
+          "targetId"
+        ]
+      },
       "LoginRequest": {
         "type": "object",
         "properties": {
@@ -4690,6 +4796,49 @@
             "type": "integer",
             "format": "int64",
             "example": 136
+          }
+        }
+      },
+      "CategoryMergePreview": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/CategoryView"
+          },
+          "target": {
+            "$ref": "#/components/schemas/CategoryView"
+          },
+          "sourceUsageCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetUsageCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overlappingUsageCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "movedUsageCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceSubmissionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetSubmissionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overlappingSubmissionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "movedSubmissionCount": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -2,6 +2,8 @@ import { ensureCsrfCookie } from '@/features/auth/api';
 import {
   createCategory as createCategoryRequest,
   listCategories as listCategoriesRequest,
+  mergeCategory as mergeCategoryRequest,
+  previewCategoryMerge as previewCategoryMergeRequest,
   updateCategory as updateCategoryRequest,
 } from '@/services/kirakara/categoryController';
 
@@ -31,6 +33,19 @@ export interface CategoryQuery {
   type?: CategoryType;
   page: number;
   pageSize: number;
+}
+
+export interface CategoryMergePreviewView {
+  source: CategoryView;
+  target: CategoryView;
+  sourceUsageCount: number;
+  targetUsageCount: number;
+  overlappingUsageCount: number;
+  movedUsageCount: number;
+  sourceSubmissionCount: number;
+  targetSubmissionCount: number;
+  overlappingSubmissionCount: number;
+  movedSubmissionCount: number;
 }
 
 function toCategory(response: API.CategoryView): CategoryView {
@@ -81,4 +96,34 @@ export async function updateCategory(
 ): Promise<CategoryView> {
   await ensureCsrfCookie();
   return toCategory(await updateCategoryRequest({ id }, input));
+}
+
+export async function previewCategoryMerge(
+  sourceId: string,
+  targetId: string,
+): Promise<CategoryMergePreviewView> {
+  const response = await previewCategoryMergeRequest({ id: sourceId, targetId });
+  if (!response.source || !response.target) {
+    throw new Error('分类合并预览缺少源或目标');
+  }
+  return {
+    source: toCategory(response.source),
+    target: toCategory(response.target),
+    sourceUsageCount: response.sourceUsageCount ?? 0,
+    targetUsageCount: response.targetUsageCount ?? 0,
+    overlappingUsageCount: response.overlappingUsageCount ?? 0,
+    movedUsageCount: response.movedUsageCount ?? 0,
+    sourceSubmissionCount: response.sourceSubmissionCount ?? 0,
+    targetSubmissionCount: response.targetSubmissionCount ?? 0,
+    overlappingSubmissionCount: response.overlappingSubmissionCount ?? 0,
+    movedSubmissionCount: response.movedSubmissionCount ?? 0,
+  };
+}
+
+export async function mergeCategory(
+  sourceId: string,
+  targetId: string,
+): Promise<CategoryView> {
+  await ensureCsrfCookie();
+  return toCategory(await mergeCategoryRequest({ id: sourceId }, { targetId }));
 }

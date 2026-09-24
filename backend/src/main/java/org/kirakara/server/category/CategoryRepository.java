@@ -34,10 +34,10 @@ public class CategoryRepository {
         boolean filteringType = type != null && !type.isBlank();
         StringBuilder where = new StringBuilder(" WHERE 1 = 1\n");
         if (searching) {
-            where.append(" AND lower(name) LIKE :pattern ESCAPE '\\'");
+            where.append(" AND lower(c.name) LIKE :pattern ESCAPE '\\'\n");
         }
         if (filteringType) {
-            where.append(" AND type = :type");
+            where.append(" AND c.type = :type\n");
         }
 
         JdbcClient.StatementSpec count = jdbcClient.sql(
@@ -164,5 +164,148 @@ public class CategoryRepository {
                 .param("sortOrder", order)
                 .param("status", status.name())
                 .update();
+    }
+
+    public void lockIds(Set<Long> ids) {
+        jdbcClient.sql("""
+                SELECT id
+                FROM categories
+                WHERE id IN (:ids)
+                ORDER BY id
+                FOR UPDATE
+                """)
+                .param("ids", ids)
+                .query(Long.class)
+                .list();
+    }
+
+    public CategoryMergePreview mergePreview(long sourceId, long targetId) {
+        Optional<CategoryView> source = findById(sourceId);
+        Optional<CategoryView> target = findById(targetId);
+        if (source.isEmpty() || target.isEmpty()) {
+            return null;
+        }
+        CategoryView sourceCategory = source.get();
+        CategoryView targetCategory = target.get();
+        long overlappingUsage = sourceCategory.type().equals(targetCategory.type())
+                ? overlappingCatalogUsage(sourceCategory.type(), sourceId, targetId)
+                : 0;
+        long sourceSubmissions = submissionUsageCount(sourceId);
+        long targetSubmissions = submissionUsageCount(targetId);
+        long overlappingSubmissions = overlappingSubmissionUsage(sourceId, targetId);
+        return new CategoryMergePreview(
+                sourceCategory,
+                targetCategory,
+                sourceCategory.usageCount(),
+                targetCategory.usageCount(),
+                overlappingUsage,
+                sourceCategory.usageCount() - overlappingUsage,
+                sourceSubmissions,
+                targetSubmissions,
+                overlappingSubmissions,
+                sourceSubmissions - overlappingSubmissions);
+    }
+
+    public void mergeCatalogLinks(String type, long sourceId, long targetId) {
+        CategoryLink link = categoryLink(type);
+        jdbcClient.sql("""
+                DELETE FROM %s source
+                USING %s target
+                WHERE source.category_id = :sourceId
+                  AND target.category_id = :targetId
+                  AND target.%s = source.%s
+                """.formatted(
+                        link.table(), link.table(), link.ownerColumn(), link.ownerColumn()))
+                .param("sourceId", sourceId)
+                .param("targetId", targetId)
+                .update();
+        jdbcClient.sql("""
+                UPDATE %s
+                SET category_id = :targetId
+                WHERE category_id = :sourceId
+                """.formatted(link.table()))
+                .param("sourceId", sourceId)
+                .param("targetId", targetId)
+                .update();
+    }
+
+    public void mergeSubmissionLinks(long sourceId, long targetId) {
+        jdbcClient.sql("""
+                DELETE FROM submission_categories source
+                USING submission_categories target
+                WHERE source.category_id = :sourceId
+                  AND target.category_id = :targetId
+                  AND target.submission_id = source.submission_id
+                """)
+                .param("sourceId", sourceId)
+                .param("targetId", targetId)
+                .update();
+        jdbcClient.sql("""
+                UPDATE submission_categories
+                SET category_id = :targetId
+                WHERE category_id = :sourceId
+                """)
+                .param("sourceId", sourceId)
+                .param("targetId", targetId)
+                .update();
+    }
+
+    public void deleteCategory(long id) {
+        jdbcClient.sql("DELETE FROM categories WHERE id = :id")
+                .param("id", id)
+                .update();
+    }
+
+    private long overlappingCatalogUsage(String type, long sourceId, long targetId) {
+        CategoryLink link = categoryLink(type);
+        return jdbcClient.sql("""
+                SELECT count(*)
+                FROM %s source
+                JOIN %s target ON target.%s = source.%s
+                WHERE source.category_id = :sourceId
+                  AND target.category_id = :targetId
+                """.formatted(
+                        link.table(), link.table(), link.ownerColumn(), link.ownerColumn()))
+                .param("sourceId", sourceId)
+                .param("targetId", targetId)
+                .query(Long.class)
+                .single();
+    }
+
+    private long submissionUsageCount(long categoryId) {
+        return jdbcClient.sql("""
+                SELECT count(*)
+                FROM submission_categories
+                WHERE category_id = :categoryId
+                """)
+                .param("categoryId", categoryId)
+                .query(Long.class)
+                .single();
+    }
+
+    private long overlappingSubmissionUsage(long sourceId, long targetId) {
+        return jdbcClient.sql("""
+                SELECT count(*)
+                FROM submission_categories source
+                JOIN submission_categories target
+                  ON target.submission_id = source.submission_id
+                WHERE source.category_id = :sourceId
+                  AND target.category_id = :targetId
+                """)
+                .param("sourceId", sourceId)
+                .param("targetId", targetId)
+                .query(Long.class)
+                .single();
+    }
+
+    private static CategoryLink categoryLink(String type) {
+        return switch (type) {
+            case "song" -> new CategoryLink("song_categories", "song_id");
+            case "artist" -> new CategoryLink("artist_categories", "artist_id");
+            default -> throw new IllegalArgumentException("Unsupported category type: " + type);
+        };
+    }
+
+    private record CategoryLink(String table, String ownerColumn) {
     }
 }
