@@ -150,6 +150,12 @@ declare namespace API {
     songId: string;
   };
 
+  type CategoryDeletePreview = {
+    category?: CategoryView;
+    usageCount?: number;
+    submissionCount?: number;
+  };
+
   type CategoryMergePreview = {
     source?: CategoryView;
     target?: CategoryView;
@@ -215,6 +221,10 @@ declare namespace API {
     username?: string;
     displayName?: string;
     roles?: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
+  };
+
+  type deleteCategoryParams = {
+    id: string;
   };
 
   type deleteSubmissionParams = {
@@ -438,6 +448,10 @@ declare namespace API {
     originalFilename: string;
     mimeType: string;
     size: number;
+  };
+
+  type previewCategoryDeleteParams = {
+    id: string;
   };
 
   type previewCategoryMergeParams = {

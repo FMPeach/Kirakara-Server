@@ -1,4 +1,4 @@
-import { MergeOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, MergeOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   ModalForm,
@@ -14,8 +14,10 @@ import { App, Button, Descriptions } from 'antd';
 import { useRef } from 'react';
 import {
   createCategory,
+  deleteCategory,
   listCategories,
   mergeCategory,
+  previewCategoryDelete,
   previewCategoryMerge,
   type CategoryMutationInput,
   type CategoryType,
@@ -199,6 +201,69 @@ function MergeCategoryModal({
   );
 }
 
+function DeleteCategoryButton({
+  category,
+  reload,
+}: {
+  category: CategoryView;
+  reload: () => void;
+}) {
+  const { message, modal } = App.useApp();
+
+  const previewAndConfirm = async () => {
+    try {
+      const preview = await previewCategoryDelete(category.id);
+      modal.confirm({
+        title: `删除“${preview.category.name}”？`,
+        icon: <DeleteOutlined />,
+        width: 520,
+        content: (
+          <Descriptions
+            bordered
+            column={1}
+            items={[
+              {
+                key: 'catalog',
+                label: preview.category.type === 'song'
+                  ? '解除歌曲关联'
+                  : '解除歌手关联',
+                children: preview.usageCount,
+              },
+              {
+                key: 'submissions',
+                label: '解除投稿关联',
+                children: preview.submissionCount,
+              },
+            ]}
+            size="small"
+          />
+        ),
+        okText: '解绑并删除',
+        okButtonProps: { danger: true },
+        cancelText: '取消',
+        onOk: async () => {
+          await deleteCategory(category.id);
+          reload();
+          message.success('分类已删除');
+        },
+      });
+    } catch {
+      message.error('无法读取删除影响，请刷新后重试');
+    }
+  };
+
+  return (
+    <Button
+      danger
+      icon={<DeleteOutlined />}
+      type="link"
+      onClick={() => void previewAndConfirm()}
+    >
+      删除
+    </Button>
+  );
+}
+
 export default function CategoriesPage() {
   const actionRef = useRef<ActionType | undefined>(undefined);
   const reload = () => void actionRef.current?.reload();
@@ -229,10 +294,11 @@ export default function CategoriesPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: 150,
+      width: 220,
       render: (_, category) => [
         <CategoryModal category={category} key="edit" reload={reload} />,
         <MergeCategoryModal key="merge" reload={reload} source={category} />,
+        <DeleteCategoryButton category={category} key="delete" reload={reload} />,
       ],
     },
   ];

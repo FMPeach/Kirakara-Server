@@ -132,6 +132,44 @@ public class CategoryManagementService {
         return repository.findById(targetId).orElseThrow();
     }
 
+    @Transactional(readOnly = true)
+    public CategoryDeletePreview previewDelete(String publicId) {
+        long id = PublicId.parse(publicId);
+        CategoryDeletePreview preview = repository.deletePreview(id);
+        if (preview == null) {
+            throw categoryNotFound("分类不存在");
+        }
+        return preview;
+    }
+
+    @Transactional
+    public void delete(String publicId, AuthenticatedUser actor) {
+        long id = PublicId.parse(publicId);
+        repository.lockIds(Set.of(id));
+        CategoryDeletePreview preview = repository.deletePreview(id);
+        if (preview == null) {
+            throw categoryNotFound("分类不存在");
+        }
+        try {
+            repository.deleteLinks(preview.category().type(), id);
+            repository.deleteCategory(id);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "category_delete_conflict",
+                    "分类关联已发生变化，请刷新后重试");
+        }
+        catalogStateRepository.markDirty();
+        auditLogService.record(
+                actor,
+                "CATEGORY_DELETED",
+                "category",
+                id,
+                "删除分类“" + preview.category().name() + "”，解绑 "
+                        + preview.usageCount() + " 条曲库关联和 "
+                        + preview.submissionCount() + " 条投稿关联");
+    }
+
     private static String cleanNullable(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }
@@ -152,10 +190,7 @@ public class CategoryManagementService {
                     "分类不能合并到自身");
         }
         if (preview == null) {
-            throw new ApiException(
-                    HttpStatus.NOT_FOUND,
-                    "category_not_found",
-                    "源分类或目标分类不存在");
+            throw categoryNotFound("源分类或目标分类不存在");
         }
         if (!preview.source().type().equals(preview.target().type())) {
             throw new ApiException(
@@ -170,5 +205,9 @@ public class CategoryManagementService {
                     "目标分类必须是启用状态");
         }
         return preview;
+    }
+
+    private static ApiException categoryNotFound(String message) {
+        return new ApiException(HttpStatus.NOT_FOUND, "category_not_found", message);
     }
 }

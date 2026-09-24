@@ -206,6 +206,18 @@ public class CategoryRepository {
                 sourceSubmissions - overlappingSubmissions);
     }
 
+    public CategoryDeletePreview deletePreview(long id) {
+        Optional<CategoryView> category = findById(id);
+        if (category.isEmpty()) {
+            return null;
+        }
+        CategoryView value = category.get();
+        return new CategoryDeletePreview(
+                value,
+                value.usageCount(),
+                submissionUsageCount(id));
+    }
+
     public void mergeCatalogLinks(String type, long sourceId, long targetId) {
         CategoryLink link = categoryLink(type);
         jdbcClient.sql("""
@@ -252,6 +264,16 @@ public class CategoryRepository {
 
     public void deleteCategory(long id) {
         jdbcClient.sql("DELETE FROM categories WHERE id = :id")
+                .param("id", id)
+                .update();
+    }
+
+    public void deleteLinks(String type, long id) {
+        CategoryLink link = categoryLink(type);
+        jdbcClient.sql("DELETE FROM %s WHERE category_id = :id".formatted(link.table()))
+                .param("id", id)
+                .update();
+        jdbcClient.sql("DELETE FROM submission_categories WHERE category_id = :id")
                 .param("id", id)
                 .update();
     }

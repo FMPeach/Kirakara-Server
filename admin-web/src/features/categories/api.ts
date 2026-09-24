@@ -1,8 +1,10 @@
 import { ensureCsrfCookie } from '@/features/auth/api';
 import {
   createCategory as createCategoryRequest,
+  deleteCategory as deleteCategoryRequest,
   listCategories as listCategoriesRequest,
   mergeCategory as mergeCategoryRequest,
+  previewCategoryDelete as previewCategoryDeleteRequest,
   previewCategoryMerge as previewCategoryMergeRequest,
   updateCategory as updateCategoryRequest,
 } from '@/services/kirakara/categoryController';
@@ -46,6 +48,12 @@ export interface CategoryMergePreviewView {
   targetSubmissionCount: number;
   overlappingSubmissionCount: number;
   movedSubmissionCount: number;
+}
+
+export interface CategoryDeletePreviewView {
+  category: CategoryView;
+  usageCount: number;
+  submissionCount: number;
 }
 
 function toCategory(response: API.CategoryView): CategoryView {
@@ -126,4 +134,23 @@ export async function mergeCategory(
 ): Promise<CategoryView> {
   await ensureCsrfCookie();
   return toCategory(await mergeCategoryRequest({ id: sourceId }, { targetId }));
+}
+
+export async function previewCategoryDelete(
+  id: string,
+): Promise<CategoryDeletePreviewView> {
+  const response = await previewCategoryDeleteRequest({ id });
+  if (!response.category) {
+    throw new Error('分类删除预览缺少主体');
+  }
+  return {
+    category: toCategory(response.category),
+    usageCount: response.usageCount ?? 0,
+    submissionCount: response.submissionCount ?? 0,
+  };
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  await ensureCsrfCookie();
+  await deleteCategoryRequest({ id });
 }

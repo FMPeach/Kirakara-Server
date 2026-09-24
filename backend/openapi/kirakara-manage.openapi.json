@@ -1858,6 +1858,34 @@
       }
     },
     "/api/manage/categories/{id}": {
+      "delete": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "解绑曲库和投稿后删除分类",
+        "operationId": "deleteCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "category-controller"
@@ -2481,6 +2509,43 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CategoryMergePreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/categories/{id}/delete-preview": {
+      "get": {
+        "tags": [
+          "category-controller"
+        ],
+        "summary": "预览删除分类时解除的关联",
+        "operationId": "previewCategoryDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDeletePreview"
                 }
               }
             }
@@ -4837,6 +4902,22 @@
             "format": "int64"
           },
           "movedSubmissionCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CategoryDeletePreview": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CategoryView"
+          },
+          "usageCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "submissionCount": {
             "type": "integer",
             "format": "int64"
           }

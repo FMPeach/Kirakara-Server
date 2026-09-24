@@ -284,6 +284,89 @@ class CatalogManagementIT {
     }
 
     @Test
+    void deletesCategoriesAfterUnlinkingCatalogAndSubmissions() throws Exception {
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        String artistCategoryId = idFrom(postJson(
+                "/api/manage/categories",
+                new CategoryMutationRequest(
+                        "artist", "临时歌手分组", null, 10, CategoryStatus.ACTIVE),
+                admin.sessionCookie(),
+                adminCsrf));
+        String songCategoryId = idFrom(postJson(
+                "/api/manage/categories",
+                new CategoryMutationRequest(
+                        "song", "临时歌曲分类", null, 20, CategoryStatus.ACTIVE),
+                admin.sessionCookie(),
+                adminCsrf));
+
+        long artistId = insertArtist("待解绑歌手");
+        linkArtistCategory(artistId, artistCategoryId);
+        long songId = insertSong("待解绑歌曲");
+        linkSongCategory(songId, songCategoryId);
+        long adminId = jdbcClient.sql(
+                        "SELECT id FROM app_users WHERE username = 'admin'")
+                .query(Long.class)
+                .single();
+        long submissionId = insertSubmission(adminId, "待解绑投稿");
+        linkSubmissionCategory(submissionId, songCategoryId);
+
+        mockMvc.perform(get("/api/manage/categories/{id}/delete-preview", artistCategoryId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usageCount").value(1))
+                .andExpect(jsonPath("$.submissionCount").value(0));
+
+        LoginSession submitter = login("submitter");
+        mockMvc.perform(get("/api/manage/categories/{id}/delete-preview", songCategoryId)
+                        .cookie(submitter.sessionCookie()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/manage/categories/{id}", artistCategoryId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isNoContent());
+        assertThat(jdbcClient.sql(
+                        "SELECT count(*) FROM artist_categories WHERE artist_id = :artistId")
+                        .param("artistId", artistId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+
+        mockMvc.perform(get("/api/manage/categories/{id}/delete-preview", songCategoryId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usageCount").value(1))
+                .andExpect(jsonPath("$.submissionCount").value(1));
+        mockMvc.perform(delete("/api/manage/categories/{id}", songCategoryId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isNoContent());
+        assertThat(jdbcClient.sql("SELECT count(*) FROM categories")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql(
+                        "SELECT count(*) FROM song_categories WHERE song_id = :songId")
+                        .param("songId", songId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql("""
+                        SELECT count(*)
+                        FROM submission_categories
+                        WHERE submission_id = :submissionId
+                        """)
+                        .param("submissionId", submissionId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(auditActionCount("CATEGORY_CREATED")).isEqualTo(2);
+        assertThat(auditActionCount("CATEGORY_DELETED")).isEqualTo(2);
+        assertThat(catalogDirtyAt()).isNotNull();
+    }
+
+    @Test
     void createsPendingArtistsIdempotentlyAndReviewsThemSeparately() throws Exception {
         LoginSession submitter = login("submitter");
         Cookie submitterCsrf = csrf(submitter.sessionCookie());
@@ -597,6 +680,18 @@ class CatalogManagementIT {
                 .single();
     }
 
+    private long insertArtist(String name) {
+        return jdbcClient.sql("""
+                INSERT INTO artists (name, normalized_name, type)
+                VALUES (:name, :normalizedName, 'other')
+                RETURNING id
+                """)
+                .param("name", name)
+                .param("normalizedName", name)
+                .query(Long.class)
+                .single();
+    }
+
     private void linkTag(long songId, String tagId, int order) {
         jdbcClient.sql("""
                 INSERT INTO song_tags (song_id, tag_id, sort_order)
@@ -614,6 +709,16 @@ class CatalogManagementIT {
                 VALUES (:songId, :categoryId)
                 """)
                 .param("songId", songId)
+                .param("categoryId", Long.parseLong(categoryId))
+                .update();
+    }
+
+    private void linkArtistCategory(long artistId, String categoryId) {
+        jdbcClient.sql("""
+                INSERT INTO artist_categories (artist_id, category_id)
+                VALUES (:artistId, :categoryId)
+                """)
+                .param("artistId", artistId)
                 .param("categoryId", Long.parseLong(categoryId))
                 .update();
     }

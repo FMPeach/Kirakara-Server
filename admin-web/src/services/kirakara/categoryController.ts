@@ -36,6 +36,20 @@ export async function createCategory(
   });
 }
 
+/** 解绑曲库和投稿后删除分类 DELETE /api/manage/categories/${param0} */
+export async function deleteCategory(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.deleteCategoryParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<any>(`/api/manage/categories/${param0}`, {
+    method: "DELETE",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
 /** 更新歌曲分类或歌手分组 PATCH /api/manage/categories/${param0} */
 export async function updateCategory(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
@@ -53,6 +67,23 @@ export async function updateCategory(
     data: body,
     ...(options || {}),
   });
+}
+
+/** 预览删除分类时解除的关联 GET /api/manage/categories/${param0}/delete-preview */
+export async function previewCategoryDelete(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.previewCategoryDeleteParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.CategoryDeletePreview>(
+    `/api/manage/categories/${param0}/delete-preview`,
+    {
+      method: "GET",
+      params: { ...queryParams },
+      ...(options || {}),
+    }
+  );
 }
 
 /** 迁移关联并合并同用途分类 POST /api/manage/categories/${param0}/merge */

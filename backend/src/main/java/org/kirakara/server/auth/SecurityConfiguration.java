@@ -113,6 +113,7 @@ public class SecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/manage/audit-logs/**",
+                                "/api/manage/categories/*/delete-preview",
                                 "/api/manage/categories/*/merge-preview",
                                 "/api/manage/tags/*/merge-preview",
                                 "/api/manage/tags/*/delete-preview")
