@@ -5,12 +5,18 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 class CatalogProjectionRepository {
+
+    static final String DEFAULT_COVER_COLOR = "7c6cf2";
+
+    private static final Pattern COVER_COLOR = Pattern.compile("^[0-9a-fA-F]{6}$");
 
     private final JdbcClient jdbcClient;
 
@@ -173,7 +179,7 @@ class CatalogProjectionRepository {
                             copy(workIds.get(songId)),
                             copy(tags.get(songId)),
                             copy(searchHints.get(songId)),
-                            resultSet.getString("cover_color"),
+                            coverColor(resultSet.getString("cover_color")),
                             copy(assets.get(songId)),
                             resultSet.getLong("play_count"));
                 })
@@ -200,6 +206,13 @@ class CatalogProjectionRepository {
 
     private static String id(ResultSet resultSet, String column) throws SQLException {
         return Long.toString(resultSet.getLong(column));
+    }
+
+    private static String coverColor(String value) {
+        if (value == null || !COVER_COLOR.matcher(value).matches()) {
+            return DEFAULT_COVER_COLOR;
+        }
+        return value.toLowerCase(Locale.ROOT);
     }
 
     private static <T> List<T> copy(List<T> values) {

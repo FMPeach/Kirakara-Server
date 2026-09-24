@@ -109,6 +109,7 @@ class CatalogPublicationIT {
 
         JsonNode firstSong = song(songs, "20001");
         assertThat(firstSong.get("artistLine").asText()).isEqualTo("ナナツカゼ");
+        assertThat(firstSong.get("coverColor").asText()).isEqualTo("14bfd0");
         assertThat(firstSong.has("fixedPlayCount")).isFalse();
         JsonNode cover = asset(firstSong, "cover");
         assertThat(cover.has("hash")).isFalse();
@@ -182,21 +183,35 @@ class CatalogPublicationIT {
     }
 
     @Test
+    void missingCoverColorUsesThePublicationFallback() throws IOException {
+        jdbcClient.sql("UPDATE songs SET cover_color = NULL WHERE id = 20001").update();
+        stateRepository.markDirty();
+
+        assertThat(publicationService.publish()).isTrue();
+        JsonNode songs = read("songs.json");
+        assertThat(song(songs, "20001").get("coverColor").asText())
+                .isEqualTo(CatalogProjectionRepository.DEFAULT_COVER_COLOR);
+        CatalogState state = stateRepository.get();
+        assertThat(state.needsPublication()).isFalse();
+        assertThat(state.lastError()).isNull();
+    }
+
+    @Test
     void failedValidationKeepsPreviousFilesAndRecordsRetryableError() throws IOException {
         assertThat(publicationService.publish()).isTrue();
         Map<String, byte[]> before = fileBytes();
 
-        jdbcClient.sql("UPDATE songs SET cover_color = NULL WHERE id = 20001").update();
+        jdbcClient.sql("UPDATE categories SET status = 'DISABLED' WHERE id = 101").update();
         stateRepository.markDirty();
 
         assertThat(publicationService.publish()).isFalse();
         assertThat(fileBytes()).containsExactlyEntriesOf(before);
         CatalogState state = stateRepository.get();
         assertThat(state.needsPublication()).isTrue();
-        assertThat(state.lastError()).contains("invalid coverColor");
+        assertThat(state.lastError()).contains("unavailable song category 101");
         assertThat(filePublisher.hasCompleteCatalog()).isTrue();
 
-        jdbcClient.sql("UPDATE songs SET cover_color = '14bfd0' WHERE id = 20001").update();
+        jdbcClient.sql("UPDATE categories SET status = 'ACTIVE' WHERE id = 101").update();
         stateRepository.markDirty();
         assertThat(publicationService.publish()).isTrue();
         CatalogState retried = stateRepository.get();
