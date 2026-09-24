@@ -310,6 +310,47 @@ class ReviewPublicationIT {
     }
 
     @Test
+    void unifiedSongUpdateCanChangeMetadataAloneOrMetadataAndMediaTogether() {
+        AuthenticatedUser reviewer = reviewerActor();
+        long initialId = insertSubmitted(
+                SubmissionType.NEW_SONG, null, "Original title", "Original artist line",
+                List.of(new TestTag(activeTagId, "Published Tag", "MATCHED")),
+                REQUIRED_MEDIA);
+        reviewService.start(Long.toString(initialId), reviewer);
+        var initial = reviewService.approve(
+                Long.toString(initialId), new ApproveSubmissionRequest("首版发布"), reviewer);
+        long songId = Long.parseLong(initial.submission().submission().resultSongId());
+        String initialRevision = initial.submission().submission().publishedRevisionId();
+
+        long metadataId = insertSubmitted(
+                SubmissionType.UPDATE_SONG, songId, "Updated metadata", "Original artist line",
+                List.of(new TestTag(activeTagId, "Published Tag", "MATCHED")),
+                List.of());
+        reviewService.start(Long.toString(metadataId), reviewer);
+        var metadataOnly = reviewService.approve(
+                Long.toString(metadataId), new ApproveSubmissionRequest("仅修改资料"), reviewer);
+        assertThat(metadataOnly.publishedSong().title()).isEqualTo("Updated metadata");
+        assertThat(metadataOnly.submission().submission().publishedRevisionId())
+                .isEqualTo(initialRevision);
+        assertThat(count("song_revisions", "song_id", songId)).isEqualTo(1);
+
+        long combinedId = insertSubmitted(
+                SubmissionType.UPDATE_SONG, songId, "Updated title and video",
+                "Original artist line",
+                List.of(new TestTag(activeTagId, "Published Tag", "MATCHED")),
+                List.of("video"));
+        reviewService.start(Long.toString(combinedId), reviewer);
+        var combined = reviewService.approve(
+                Long.toString(combinedId), new ApproveSubmissionRequest("资料与画面更新"), reviewer);
+        assertThat(combined.publishedSong().title()).isEqualTo("Updated title and video");
+        assertThat(combined.submission().submission().publishedRevisionId())
+                .isNotEqualTo(initialRevision);
+        assertThat(count("song_revisions", "song_id", songId)).isEqualTo(2);
+        assertThat(songManagementService.revisions(Long.toString(songId)).getFirst().assets())
+                .hasSize(4);
+    }
+
+    @Test
     void rollsBackEveryPublicationWriteWhenTagResolutionFails() {
         long pendingTagId = insertTag("Candidate tag", "PENDING");
         long submissionId = insertSubmitted(
@@ -367,6 +408,38 @@ class ReviewPublicationIT {
                 .isEqualTo("Candidate tag");
         assertThat(count("review_actions", "submission_id", submissionId)).isEqualTo(2);
         assertThat(auditCount("SUBMISSION_APPROVED_PUBLISHED")).isZero();
+    }
+
+    @Test
+    void blocksSongPublicationUntilEveryAssociatedArtistIsApproved() {
+        long submissionId = insertSubmitted(
+                SubmissionType.NEW_SONG,
+                null,
+                "Pending artist song",
+                "Phase 6 Artist",
+                List.of(new TestTag(activeTagId, "Published Tag", "MATCHED")),
+                REQUIRED_MEDIA);
+        jdbcClient.sql("UPDATE artists SET status = 'PENDING' WHERE id = :id")
+                .param("id", artistId)
+                .update();
+        AuthenticatedUser reviewer = reviewerActor();
+
+        reviewService.start(Long.toString(submissionId), reviewer);
+
+        assertThatThrownBy(() -> reviewService.approve(
+                        Long.toString(submissionId),
+                        new ApproveSubmissionRequest("歌手尚未通过"),
+                        reviewer))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.code()).isEqualTo("review_pending_artist"));
+
+        assertThat(jdbcClient.sql("SELECT count(*) FROM songs")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(singleString(
+                        "SELECT status FROM submissions WHERE id = :id", "id", submissionId))
+                .isEqualTo("REVIEWING");
     }
 
     private SubmissionReviewUpdateRequest reviewUpdate(

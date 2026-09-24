@@ -23,19 +23,56 @@ import org.springframework.transaction.annotation.Transactional;
 public class ArtistManagementService {
 
     private final ArtistRepository repository;
+    private final ArtistReviewRepository reviewRepository;
     private final CategoryRepository categoryRepository;
     private final AuditLogService auditLogService;
     private final CatalogStateRepository catalogStateRepository;
 
     public ArtistManagementService(
             ArtistRepository repository,
+            ArtistReviewRepository reviewRepository,
             CategoryRepository categoryRepository,
             AuditLogService auditLogService,
             CatalogStateRepository catalogStateRepository) {
         this.repository = repository;
+        this.reviewRepository = reviewRepository;
         this.categoryRepository = categoryRepository;
         this.auditLogService = auditLogService;
         this.catalogStateRepository = catalogStateRepository;
+    }
+
+    @Transactional
+    public ArtistDetail createPending(
+            PendingArtistRequest request, AuthenticatedUser actor) {
+        String name = request.name().strip();
+        String normalizedName = SearchNormalizer.normalize(name);
+        repository.lockNormalizedName(normalizedName);
+        ArtistSummary existing = repository.findByNormalizedName(normalizedName).orElse(null);
+        if (existing != null) {
+            if (existing.status().equals(ArtistStatus.ACTIVE.name())) {
+                return repository.findById(PublicId.parse(existing.id())).orElseThrow();
+            }
+            if (existing.status().equals(ArtistStatus.PENDING.name())
+                    && reviewRepository.existsByArtistId(PublicId.parse(existing.id()))) {
+                return repository.findById(PublicId.parse(existing.id())).orElseThrow();
+            }
+            throw conflict("artist_pending_conflict", "同名歌手当前不可用于投稿");
+        }
+        long id = repository.create(
+                name,
+                normalizedName,
+                "other",
+                null,
+                null,
+                ArtistStatus.PENDING);
+        reviewRepository.create(id, actor.id());
+        auditLogService.record(
+                actor,
+                "ARTIST_PENDING_CREATED",
+                "artist",
+                id,
+                "创建待审核歌手“" + name + "”");
+        return repository.findById(id).orElseThrow();
     }
 
     @Transactional
@@ -68,6 +105,11 @@ public class ArtistManagementService {
         long id = PublicId.parse(publicId);
         ArtistSummary existing = repository.lockSummary(id).orElseThrow(() -> new ApiException(
                 HttpStatus.NOT_FOUND, "artist_not_found", "歌手不存在"));
+        if (existing.status().equals(ArtistStatus.PENDING.name())) {
+            throw conflict(
+                    "artist_pending_review_required",
+                    "待审核歌手必须在歌手审核中处理");
+        }
         PreparedArtist prepared = prepare(request);
         try {
             repository.update(
@@ -94,6 +136,12 @@ public class ArtistManagementService {
     }
 
     private PreparedArtist prepare(ArtistMutationRequest request) {
+        if (request.status() == ArtistStatus.PENDING) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "artist_pending_status_forbidden",
+                    "待审核歌手只能由投稿流程创建");
+        }
         String name = request.name().strip();
         String normalizedName = SearchNormalizer.normalize(name);
         Map<String, ArtistAliasInput> aliases = new LinkedHashMap<>();

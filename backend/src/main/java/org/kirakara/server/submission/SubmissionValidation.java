@@ -7,12 +7,14 @@ public record SubmissionValidation(
         boolean validForSubmit,
         List<Issue> issues,
         List<String> unmatchedArtistKeywords,
+        List<String> pendingArtistNames,
         List<String> pendingTagNames,
         List<String> missingResourceTypes) {
 
     public SubmissionValidation {
         issues = List.copyOf(issues);
         unmatchedArtistKeywords = List.copyOf(unmatchedArtistKeywords);
+        pendingArtistNames = List.copyOf(pendingArtistNames);
         pendingTagNames = List.copyOf(pendingTagNames);
         missingResourceTypes = List.copyOf(missingResourceTypes);
     }

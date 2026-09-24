@@ -11,6 +11,7 @@ import org.kirakara.server.common.api.PageResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.http.HttpStatus;
 
 @Validated
 @RestController
@@ -49,6 +52,14 @@ public class SubmissionController {
             @Valid @RequestBody SubmissionCreateRequest request,
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return service.create(request, actor);
+    }
+
+    @Operation(operationId = "beginSongEdit", summary = "打开或创建当前用户对歌曲的统一编辑工单")
+    @PostMapping("/song/{songId}/edit")
+    public SubmissionDetail beginSongEdit(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String songId,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return service.beginSongEdit(songId, actor);
     }
 
     @Operation(operationId = "getSubmission", summary = "读取投稿草稿或已提交内容")
@@ -84,5 +95,22 @@ public class SubmissionController {
             @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return service.submit(id, actor);
+    }
+
+    @Operation(operationId = "deleteSubmission", summary = "投稿者撤掉尚未通过的投稿")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        service.delete(id, actor);
+    }
+
+    @Operation(operationId = "reopenSubmission", summary = "按审核反馈重新编辑已驳回投稿")
+    @PostMapping("/{id}/reopen")
+    public SubmissionDetail reopen(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return service.reopen(id, actor);
     }
 }

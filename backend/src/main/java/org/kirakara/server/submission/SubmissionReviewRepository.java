@@ -19,6 +19,7 @@ class SubmissionReviewRepository {
                 UPDATE submissions
                 SET status = 'REVIEWING',
                     reviewer_id = :reviewerId,
+                    reviewer_message = NULL,
                     reviewed_at = NULL,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = :submissionId AND status = 'SUBMITTED'

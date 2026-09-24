@@ -515,7 +515,8 @@
               "enum": [
                 "NEW_SONG",
                 "EDIT_METADATA",
-                "REPLACE_MEDIA"
+                "REPLACE_MEDIA",
+                "UPDATE_SONG"
               ]
             }
           },
@@ -649,6 +650,43 @@
         ]
       }
     },
+    "/api/manage/submissions/{id}/reopen": {
+      "post": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "按审核反馈重新编辑已驳回投稿",
+        "operationId": "reopenSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/submissions/{id}/match-artists": {
       "post": {
         "tags": [
@@ -674,6 +712,43 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ArtistMatchResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/submissions/song/{songId}/edit": {
+      "post": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "打开或创建当前用户对歌曲的统一编辑工单",
+        "operationId": "beginSongEdit",
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
                 }
               }
             }
@@ -1174,6 +1249,7 @@
               "type": "string",
               "enum": [
                 "ACTIVE",
+                "PENDING",
                 "DISABLED"
               ]
             }
@@ -1243,6 +1319,136 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ArtistDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/artists/pending": {
+      "post": {
+        "tags": [
+          "artist-controller"
+        ],
+        "summary": "创建或复用待审核歌手",
+        "operationId": "createPendingArtist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingArtistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/artist-reviews/{id}/reject": {
+      "post": {
+        "tags": [
+          "artist-review-controller"
+        ],
+        "summary": "驳回待审核歌手",
+        "operationId": "rejectArtistReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectArtistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistReviewSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/artist-reviews/{id}/approve": {
+      "post": {
+        "tags": [
+          "artist-review-controller"
+        ],
+        "summary": "批准待审核歌手",
+        "operationId": "approveArtistReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistReviewSummary"
                 }
               }
             }
@@ -1412,6 +1618,34 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "submission-controller"
+        ],
+        "summary": "投稿者撤掉尚未通过的投稿",
+        "operationId": "deleteSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         },
         "security": [
@@ -2011,7 +2245,8 @@
               "enum": [
                 "NEW_SONG",
                 "EDIT_METADATA",
-                "REPLACE_MEDIA"
+                "REPLACE_MEDIA",
+                "UPDATE_SONG"
               ]
             }
           },
@@ -2263,6 +2498,78 @@
                   "items": {
                     "$ref": "#/components/schemas/ArtistSuggestion"
                   }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/artist-reviews": {
+      "get": {
+        "tags": [
+          "artist-review-controller"
+        ],
+        "summary": "分页读取待审核歌手",
+        "operationId": "listArtistReviews",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseArtistReviewSummary"
                 }
               }
             }
@@ -2717,7 +3024,8 @@
             "enum": [
               "NEW_SONG",
               "EDIT_METADATA",
-              "REPLACE_MEDIA"
+              "REPLACE_MEDIA",
+              "UPDATE_SONG"
             ]
           },
           "targetSongId": {
@@ -2736,6 +3044,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           },
           "role": {
@@ -2917,6 +3228,12 @@
             }
           },
           "unmatchedArtistKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pendingArtistNames": {
             "type": "array",
             "items": {
               "type": "string"
@@ -3448,6 +3765,7 @@
             "type": "string",
             "enum": [
               "ACTIVE",
+              "PENDING",
               "DISABLED"
             ]
           },
@@ -3533,6 +3851,112 @@
             }
           }
         }
+      },
+      "PendingArtistRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "RejectArtistRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ArtistReviewSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "artistId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "artistStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submitterId": {
+            "type": "string"
+          },
+          "submitterName": {
+            "type": "string"
+          },
+          "reviewerId": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": "string"
+          },
+          "reviewerMessage": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ArtistReviewDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0,
+            "pattern": "^[^\\p{Cc}]*$"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ]
       },
       "UpdateUserRequest": {
         "type": "object",
@@ -4266,6 +4690,33 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ArtistSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "example": 20
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 136
+          }
+        }
+      },
+      "PageResponseArtistReviewSummary": {
+        "type": "object",
+        "description": "通用分页响应；前端组件在适配层转换，不反向约束 Java API",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistReviewSummary"
             }
           },
           "page": {

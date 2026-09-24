@@ -170,6 +170,15 @@ public class SubmissionReviewService {
         if (!submission.validation().validForSubmit()) {
             throw conflict("submission_not_approvable", "投稿仍有必须解决的校验问题");
         }
+        Set<Long> publicationArtistIds = new LinkedHashSet<>();
+        submission.artists().forEach(artist ->
+                publicationArtistIds.add(PublicId.parse(artist.id())));
+        if (artistRepository.countActiveByIds(publicationArtistIds)
+                != publicationArtistIds.size()) {
+            throw conflict(
+                    "review_pending_artist",
+                    "投稿仍包含待审核或不可用歌手，请先完成歌手审核或修正关联");
+        }
 
         SubmissionType type = SubmissionType.valueOf(summary.type());
         long songId;
@@ -192,6 +201,8 @@ public class SubmissionReviewService {
         reviewRepository.replaceSongTags(songId, publishedTagIds);
 
         Long revisionId = target == null ? null : target.currentRevisionId();
+        boolean updatesMedia = submission.files().stream()
+                .anyMatch(file -> file.state().equals("READY"));
         if (type == SubmissionType.NEW_SONG) {
             revisionId = reviewRepository.createMediaRevision(
                     songId,
@@ -199,7 +210,8 @@ public class SubmissionReviewService {
                     id,
                     actor.id(),
                     "新歌投稿 #" + id + " 批准发布");
-        } else if (type == SubmissionType.REPLACE_MEDIA) {
+        } else if (type == SubmissionType.REPLACE_MEDIA
+                || (type == SubmissionType.UPDATE_SONG && updatesMedia)) {
             if (target.currentRevisionId() == null) {
                 throw conflict("target_revision_missing", "目标歌曲没有可继承的当前媒体 revision");
             }
@@ -208,9 +220,11 @@ public class SubmissionReviewService {
                     target.currentRevisionId(),
                     id,
                     actor.id(),
-                    "资源替换投稿 #" + id + " 批准发布");
+                    "歌曲更新投稿 #" + id + " 批准发布");
         }
-        if ((type == SubmissionType.NEW_SONG || type == SubmissionType.REPLACE_MEDIA)
+        if ((type == SubmissionType.NEW_SONG
+                || type == SubmissionType.REPLACE_MEDIA
+                || (type == SubmissionType.UPDATE_SONG && updatesMedia))
                 && !reviewRepository.revisionHasPublishableAssets(revisionId)) {
             throw conflict(
                     "published_revision_incomplete",
@@ -300,8 +314,9 @@ public class SubmissionReviewService {
             artists.add(new SubmissionRepository.ArtistRow(
                     artistId, role, input.display(), SubmissionMatchSource.REVIEWER, null));
         }
-        if (artistRepository.countActiveByIds(artistIds) != artistIds.size()) {
-            throw badRequest("review_artist_invalid", "关联歌手不存在或已停用");
+        if (artistRepository.countAvailableForSubmissionByIds(artistIds)
+                != artistIds.size()) {
+            throw badRequest("review_artist_invalid", "关联歌手不存在、已停用或已被驳回");
         }
         Long primaryArtistId = request.primaryArtistId() == null
                 ? null

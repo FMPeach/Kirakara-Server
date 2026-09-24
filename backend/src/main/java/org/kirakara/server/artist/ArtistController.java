@@ -70,6 +70,14 @@ public class ArtistController {
         return managementService.create(request, actor);
     }
 
+    @Operation(operationId = "createPendingArtist", summary = "创建或复用待审核歌手")
+    @PostMapping("/pending")
+    public ArtistDetail createPending(
+            @Valid @RequestBody PendingArtistRequest request,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return managementService.createPending(request, actor);
+    }
+
     @Operation(operationId = "updateArtist", summary = "更新歌手及其别名")
     @PatchMapping("/{id}")
     public ArtistDetail update(

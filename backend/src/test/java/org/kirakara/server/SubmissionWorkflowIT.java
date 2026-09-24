@@ -2,6 +2,7 @@ package org.kirakara.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -291,6 +292,173 @@ class SubmissionWorkflowIT {
                 .andExpect(jsonPath("$.validation.missingResourceTypes[0]")
                         .value("replacement"));
         assertThat(auditActionCount("SUBMISSION_SUBMITTED")).isEqualTo(1);
+    }
+
+    @Test
+    void ownerCanWithdrawAnyUnapprovedSubmissionButNotApprovedOnes() throws Exception {
+        userAdminService.createAccount("reviewer", "审核员", PASSWORD, Set.of(Role.REVIEWER));
+        LoginSession owner = login("submitter");
+        LoginSession other = login("other");
+        LoginSession reviewer = login("reviewer");
+        Cookie ownerCsrf = csrf(owner.sessionCookie());
+        Cookie otherCsrf = csrf(other.sessionCookie());
+        for (String currentStatus : List.of("DRAFT", "SUBMITTED", "REVIEWING", "REJECTED")) {
+            String created = postJson(
+                    "/api/manage/submissions",
+                    new SubmissionCreateRequest(SubmissionType.NEW_SONG, null),
+                    owner.sessionCookie(),
+                    ownerCsrf);
+            String id = objectMapper.readTree(created).get("submission").get("id").asString();
+            jdbcClient.sql("UPDATE submissions SET status = :status WHERE id = :id")
+                    .param("status", currentStatus)
+                    .param("id", Long.parseLong(id))
+                    .update();
+
+            mockMvc.perform(delete("/api/manage/submissions/{id}", id)
+                            .cookie(other.sessionCookie(), otherCsrf)
+                            .header("X-XSRF-TOKEN", otherCsrf.getValue()))
+                    .andExpect(status().isNotFound());
+            mockMvc.perform(delete("/api/manage/submissions/{id}", id)
+                            .cookie(owner.sessionCookie()))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/api/manage/submissions/{id}", id)
+                            .cookie(owner.sessionCookie(), ownerCsrf)
+                            .header("X-XSRF-TOKEN", ownerCsrf.getValue()))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get("/api/manage/submissions/{id}", id)
+                            .cookie(owner.sessionCookie()))
+                    .andExpect(status().isNotFound());
+            mockMvc.perform(delete("/api/manage/submissions/{id}", id)
+                            .cookie(owner.sessionCookie(), ownerCsrf)
+                            .header("X-XSRF-TOKEN", ownerCsrf.getValue()))
+                    .andExpect(status().isNotFound());
+            assertThat(jdbcClient.sql("SELECT deleted_at IS NOT NULL FROM submissions WHERE id = :id")
+                    .param("id", Long.parseLong(id))
+                    .query(Boolean.class)
+                    .single()).isTrue();
+        }
+        mockMvc.perform(get("/api/manage/submissions").cookie(owner.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mockMvc.perform(get("/api/manage/reviews")
+                        .cookie(reviewer.sessionCookie())
+                        .param("status", "REVIEWING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        assertThat(auditActionCount("SUBMISSION_DELETED")).isEqualTo(4);
+
+        for (String currentStatus : List.of("APPROVED", "PUBLISHED")) {
+            String created = postJson(
+                    "/api/manage/submissions",
+                    new SubmissionCreateRequest(SubmissionType.NEW_SONG, null),
+                    owner.sessionCookie(),
+                    ownerCsrf);
+            String id = objectMapper.readTree(created).get("submission").get("id").asString();
+            long songId = insertSong();
+            jdbcClient.sql("""
+                    UPDATE submissions
+                    SET status = :status, result_song_id = :songId
+                    WHERE id = :id
+                    """)
+                    .param("status", currentStatus)
+                    .param("songId", songId)
+                    .param("id", Long.parseLong(id))
+                    .update();
+            mockMvc.perform(delete("/api/manage/submissions/{id}", id)
+                            .cookie(owner.sessionCookie(), ownerCsrf)
+                            .header("X-XSRF-TOKEN", ownerCsrf.getValue()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("submission_already_approved"));
+        }
+    }
+
+    @Test
+    void songEditReusesOneOpenPrefilledWorkOrderAndRejectedOneCanBeReopened()
+            throws Exception {
+        long songId = insertSong();
+        linkSongArtist(songId, aiobahnId);
+        linkSongCategory(songId, categoryId);
+        linkSongTag(songId, activeTagId);
+        LoginSession owner = login("submitter");
+        Cookie csrf = csrf(owner.sessionCookie());
+
+        String first = postJson(
+                "/api/manage/submissions/song/" + songId + "/edit",
+                null,
+                owner.sessionCookie(),
+                csrf);
+        String id = objectMapper.readTree(first).get("submission").get("id").asString();
+        assertThat(objectMapper.readTree(first).get("submission").get("type").asString())
+                .isEqualTo("UPDATE_SONG");
+        assertThat(objectMapper.readTree(first).get("submission").get("title").asString())
+                .isEqualTo("Existing song");
+        assertThat(objectMapper.readTree(first).get("artists").size()).isEqualTo(1);
+        assertThat(objectMapper.readTree(first).get("tags").size()).isEqualTo(1);
+        assertThat(objectMapper.readTree(first).get("validation")
+                .get("validForSubmit").asBoolean()).isTrue();
+
+        String repeated = postJson(
+                "/api/manage/submissions/song/" + songId + "/edit",
+                null,
+                owner.sessionCookie(),
+                csrf);
+        assertThat(objectMapper.readTree(repeated).get("submission").get("id").asString())
+                .isEqualTo(id);
+        jdbcClient.sql("UPDATE submissions SET status = 'REJECTED' WHERE id = :id")
+                .param("id", Long.parseLong(id))
+                .update();
+        jdbcClient.sql("""
+                UPDATE submission_artists
+                SET match_source = 'REVIEWER'
+                WHERE submission_id = :id
+                """)
+                .param("id", Long.parseLong(id))
+                .update();
+        jdbcClient.sql("""
+                UPDATE submission_tags
+                SET resolution = 'REJECTED'
+                WHERE submission_id = :id
+                """)
+                .param("id", Long.parseLong(id))
+                .update();
+        mockMvc.perform(post("/api/manage/submissions/{id}/reopen", id)
+                        .cookie(owner.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submission.status").value("DRAFT"))
+                .andExpect(jsonPath("$.artists[0].matchSource").value("USER"))
+                .andExpect(jsonPath("$.tags").isEmpty());
+        patchJson(
+                "/api/manage/submissions/{id}", id,
+                draft(List.of(new SubmissionArtistInput(
+                        aiobahnId, "creator", true, SubmissionMatchSource.USER, null)),
+                        aiobahnId, List.of()),
+                owner.sessionCookie(), csrf)
+                .andExpect(status().isOk());
+        assertThat(jdbcClient.sql("SELECT count(*) FROM submissions WHERE target_song_id = :songId")
+                .param("songId", songId)
+                .query(Long.class)
+                .single()).isEqualTo(1);
+        mockMvc.perform(post("/api/manage/submissions/{id}/reopen", id)
+                        .cookie(owner.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("submission_not_reopenable"));
+        jdbcClient.sql("""
+                UPDATE submissions
+                SET status = 'PUBLISHED', result_song_id = :songId
+                WHERE id = :id
+                """)
+                .param("songId", songId)
+                .param("id", Long.parseLong(id))
+                .update();
+        String next = postJson(
+                "/api/manage/submissions/song/" + songId + "/edit",
+                null,
+                owner.sessionCookie(),
+                csrf);
+        assertThat(objectMapper.readTree(next).get("submission").get("id").asString())
+                .isNotEqualTo(id);
     }
 
     private SubmissionDraftRequest draft(

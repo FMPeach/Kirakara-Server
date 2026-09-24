@@ -98,7 +98,10 @@ public class SecurityConfiguration {
                                 "/api/manage/submissions",
                                 "/api/manage/submissions/**")
                                 .hasRole("SUBMITTER")
+                        .requestMatchers(HttpMethod.POST, "/api/manage/artists/pending")
+                                .hasRole("SUBMITTER")
                         .requestMatchers("/api/manage/reviews/**").hasRole("REVIEWER")
+                        .requestMatchers("/api/manage/artist-reviews/**").hasRole("REVIEWER")
                         .requestMatchers(HttpMethod.GET, "/api/manage/songs/*/revisions")
                                 .hasRole("REVIEWER")
                         .requestMatchers(

@@ -25,6 +25,7 @@ class UploadRepository {
                        reviewer_id = :actorId AS assigned_to_reviewer
                 FROM submissions
                 WHERE id = :submissionId
+                  AND deleted_at IS NULL
                   AND (submitter_id = :actorId OR reviewer_id = :actorId)
                 """)
                 .param("submissionId", submissionId)

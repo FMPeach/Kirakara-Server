@@ -44,6 +44,39 @@ public class SubmissionRepository {
                 .single();
     }
 
+    public boolean lockTargetSong(long songId) {
+        return jdbcClient.sql("""
+                SELECT id FROM songs
+                WHERE id = :songId AND status <> 'DELETED'
+                FOR UPDATE
+                """)
+                .param("songId", songId)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+    }
+
+    public Optional<SubmissionSummary> findOpenSongUpdate(long submitterId, long songId) {
+        return jdbcClient.sql("""
+                SELECT
+                """ + SUMMARY_COLUMNS + """
+                FROM submissions s
+                JOIN app_users u ON u.id = s.submitter_id
+                LEFT JOIN app_users reviewer ON reviewer.id = s.reviewer_id
+                WHERE s.submitter_id = :submitterId
+                  AND s.target_song_id = :songId
+                  AND s.type = 'UPDATE_SONG'
+                  AND s.status IN ('DRAFT', 'SUBMITTED', 'REVIEWING', 'REJECTED')
+                  AND s.deleted_at IS NULL
+                ORDER BY s.id DESC
+                LIMIT 1
+                """)
+                .param("submitterId", submitterId)
+                .param("songId", songId)
+                .query((resultSet, rowNumber) -> mapSummary(resultSet))
+                .optional();
+    }
+
     public void seedFromSong(long submissionId, long songId) {
         jdbcClient.sql("""
                 UPDATE submissions submission
@@ -115,7 +148,8 @@ public class SubmissionRepository {
             int page,
             int pageSize) {
         boolean searching = query != null && !query.isBlank();
-        StringBuilder where = new StringBuilder(" WHERE s.submitter_id = :submitterId\n");
+        StringBuilder where = new StringBuilder(
+                " WHERE s.submitter_id = :submitterId AND s.deleted_at IS NULL\n");
         if (searching) {
             where.append("""
                      AND (
@@ -184,16 +218,69 @@ public class SubmissionRepository {
                 FROM submissions s
                 JOIN app_users u ON u.id = s.submitter_id
                 LEFT JOIN app_users reviewer ON reviewer.id = s.reviewer_id
-                WHERE s.id = :id
+                WHERE s.id = :id AND s.deleted_at IS NULL
                 """ + suffix)
                 .param("id", id)
                 .query((resultSet, rowNumber) -> mapSummary(resultSet))
                 .optional();
     }
 
+    public void markDeleted(long id) {
+        jdbcClient.sql("""
+                UPDATE submissions
+                SET deleted_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id AND deleted_at IS NULL
+                """)
+                .param("id", id)
+                .update();
+    }
+
+    public void markDraft(long id) {
+        jdbcClient.sql("""
+                UPDATE submissions
+                SET status = 'DRAFT',
+                    reviewer_id = NULL,
+                    submitted_at = NULL,
+                    reviewed_at = NULL,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id AND status = 'REJECTED' AND deleted_at IS NULL
+                """)
+                .param("id", id)
+                .update();
+        jdbcClient.sql("""
+                UPDATE submission_artists
+                SET match_source = 'USER', match_score = NULL
+                WHERE submission_id = :id AND match_source = 'REVIEWER'
+                """)
+                .param("id", id)
+                .update();
+        jdbcClient.sql("""
+                DELETE FROM submission_tags st
+                USING tags t
+                WHERE st.submission_id = :id
+                  AND st.tag_id = t.id
+                  AND (st.resolution IN ('REJECTED', 'MERGED')
+                       OR t.status NOT IN ('ACTIVE', 'PENDING'))
+                """)
+                .param("id", id)
+                .update();
+        jdbcClient.sql("""
+                UPDATE submission_tags st
+                SET resolution = 'MATCHED'
+                FROM tags t
+                WHERE st.submission_id = :id
+                  AND st.tag_id = t.id
+                  AND st.resolution = 'NEW_PENDING'
+                  AND t.status = 'ACTIVE'
+                """)
+                .param("id", id)
+                .update();
+    }
+
     public List<SubmissionDetail.ArtistRef> findArtists(long submissionId) {
         return jdbcClient.sql("""
-                SELECT sa.artist_id, a.name, sa.role, sa.display, sa.sort_order,
+                SELECT sa.artist_id, a.name, a.status, sa.role, sa.display, sa.sort_order,
                        sa.match_source, sa.match_score
                 FROM submission_artists sa
                 JOIN artists a ON a.id = sa.artist_id
@@ -204,6 +291,7 @@ public class SubmissionRepository {
                 .query((resultSet, rowNumber) -> new SubmissionDetail.ArtistRef(
                         Long.toString(resultSet.getLong("artist_id")),
                         resultSet.getString("name"),
+                        resultSet.getString("status"),
                         resultSet.getString("role"),
                         resultSet.getBoolean("display"),
                         resultSet.getInt("sort_order"),
@@ -418,7 +506,7 @@ public class SubmissionRepository {
             int page,
             int pageSize) {
         boolean searching = query != null && !query.isBlank();
-        StringBuilder where = new StringBuilder(" WHERE 1 = 1\n");
+        StringBuilder where = new StringBuilder(" WHERE s.deleted_at IS NULL\n");
         if (searching) {
             where.append("""
                      AND (

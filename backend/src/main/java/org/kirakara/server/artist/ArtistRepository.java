@@ -122,6 +122,54 @@ public class ArtistRepository {
         return Optional.of(new ArtistDetail(artist.get(), aliases));
     }
 
+    public Optional<ArtistSummary> findByNormalizedName(String normalizedName) {
+        return jdbcClient.sql("""
+                SELECT a.id, a.name, a.type, a.note, a.avatar_uri, a.status,
+                """ + CATEGORY_IDS + """
+                FROM artists a
+                WHERE a.normalized_name = :normalizedName
+                ORDER BY CASE a.status
+                    WHEN 'ACTIVE' THEN 0
+                    WHEN 'PENDING' THEN 1
+                    ELSE 2
+                END, a.id
+                LIMIT 1
+                """)
+                .param("normalizedName", normalizedName)
+                .query((resultSet, rowNumber) -> new ArtistSummary(
+                        Long.toString(resultSet.getLong("id")),
+                        resultSet.getString("name"),
+                        resultSet.getString("type"),
+                        resultSet.getString("note"),
+                        resultSet.getString("avatar_uri"),
+                        resultSet.getString("status"),
+                        idStrings(resultSet, "category_ids")))
+                .optional();
+    }
+
+    public void lockNormalizedName(String normalizedName) {
+        jdbcClient.sql("SELECT pg_advisory_xact_lock(hashtext(:normalizedName))")
+                .param("normalizedName", normalizedName)
+                .query((resultSet, rowNumber) -> 1)
+                .single();
+    }
+
+    public boolean hasActiveNormalizedNameExcept(String normalizedName, long excludedId) {
+        return jdbcClient.sql("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM artists
+                    WHERE normalized_name = :normalizedName
+                      AND status = 'ACTIVE'
+                      AND id <> :excludedId
+                )
+                """)
+                .param("normalizedName", normalizedName)
+                .param("excludedId", excludedId)
+                .query(Boolean.class)
+                .single();
+    }
+
     public Optional<ArtistSummary> lockSummary(long id) {
         return jdbcClient.sql("""
                 SELECT a.id, a.name, a.type, a.note, a.avatar_uri, a.status,
@@ -210,6 +258,21 @@ public class ArtistRepository {
                 FROM artists
                 WHERE id IN (:ids)
                   AND status = 'ACTIVE'
+                """)
+                .param("ids", ids)
+                .query(Long.class)
+                .single();
+    }
+
+    public long countAvailableForSubmissionByIds(Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return jdbcClient.sql("""
+                SELECT count(*)
+                FROM artists
+                WHERE id IN (:ids)
+                  AND status IN ('ACTIVE', 'PENDING')
                 """)
                 .param("ids", ids)
                 .query(Long.class)

@@ -15,7 +15,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.kirakara.server.artist.ArtistAliasInput;
 import org.kirakara.server.artist.ArtistMutationRequest;
+import org.kirakara.server.artist.ArtistReviewDecisionRequest;
 import org.kirakara.server.artist.ArtistStatus;
+import org.kirakara.server.artist.PendingArtistRequest;
+import org.kirakara.server.artist.RejectArtistRequest;
 import org.kirakara.server.auth.LoginRequest;
 import org.kirakara.server.auth.Role;
 import org.kirakara.server.auth.UserAdminService;
@@ -176,6 +179,103 @@ class CatalogManagementIT {
         assertThat(auditActionCount("CATEGORY_CREATED")).isEqualTo(1);
         assertThat(auditActionCount("CATEGORY_UPDATED")).isEqualTo(1);
         assertThat(catalogDirtyAt()).isNotNull();
+    }
+
+    @Test
+    void createsPendingArtistsIdempotentlyAndReviewsThemSeparately() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie submitterCsrf = csrf(submitter.sessionCookie());
+        String first = postJson(
+                "/api/manage/artists/pending",
+                new PendingArtistRequest("新歌手"),
+                submitter.sessionCookie(),
+                submitterCsrf);
+        String repeated = postJson(
+                "/api/manage/artists/pending",
+                new PendingArtistRequest("  新歌手  "),
+                submitter.sessionCookie(),
+                submitterCsrf);
+        String artistId = objectMapper.readTree(first).get("artist").get("id").asString();
+        assertThat(objectMapper.readTree(repeated).get("artist").get("id").asString())
+                .isEqualTo(artistId);
+        assertThat(objectMapper.readTree(first).get("artist").get("status").asString())
+                .isEqualTo("PENDING");
+
+        mockMvc.perform(get("/api/manage/artist-reviews")
+                        .cookie(submitter.sessionCookie()))
+                .andExpect(status().isForbidden());
+
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        ArtistMutationRequest bypassReview = new ArtistMutationRequest(
+                "新歌手", "other", null, null, ArtistStatus.ACTIVE, List.of(), List.of());
+        mockMvc.perform(patch("/api/manage/artists/{id}", artistId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(bypassReview)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("artist_pending_review_required"));
+        ArtistMutationRequest orphanPending = new ArtistMutationRequest(
+                "无工单歌手", "other", null, null, ArtistStatus.PENDING, List.of(), List.of());
+        mockMvc.perform(post("/api/manage/artists")
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(orphanPending)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("artist_pending_status_forbidden"));
+
+        String queue = mockMvc.perform(get("/api/manage/artist-reviews")
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("新歌手"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String reviewId = objectMapper.readTree(queue).get("items").get(0).get("id").asString();
+        postJson(
+                "/api/manage/artist-reviews/" + reviewId + "/approve",
+                new ArtistReviewDecisionRequest(
+                        "正式歌手", "solo", "审核时修正资料", "确认收录"),
+                admin.sessionCookie(),
+                adminCsrf);
+
+        mockMvc.perform(get("/api/manage/artists/suggest")
+                        .cookie(submitter.sessionCookie())
+                        .param("q", "正式歌手"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(artistId));
+
+        String rejected = postJson(
+                "/api/manage/artists/pending",
+                new PendingArtistRequest("拒绝歌手"),
+                submitter.sessionCookie(),
+                submitterCsrf);
+        String rejectedArtistId = objectMapper.readTree(rejected)
+                .get("artist").get("id").asString();
+        String pendingQueue = mockMvc.perform(get("/api/manage/artist-reviews")
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rejectedReviewId = objectMapper.readTree(pendingQueue)
+                .get("items").get(0).get("id").asString();
+        postJson(
+                "/api/manage/artist-reviews/" + rejectedReviewId + "/reject",
+                new RejectArtistRequest("名称无法确认"),
+                admin.sessionCookie(),
+                adminCsrf);
+        assertThat(jdbcClient.sql("SELECT status FROM artists WHERE id = :id")
+                .param("id", Long.parseLong(rejectedArtistId))
+                .query(String.class)
+                .single()).isEqualTo("DISABLED");
+        assertThat(auditActionCount("ARTIST_PENDING_CREATED")).isEqualTo(2);
+        assertThat(auditActionCount("ARTIST_REVIEW_APPROVED")).isEqualTo(1);
+        assertThat(auditActionCount("ARTIST_REVIEW_REJECTED")).isEqualTo(1);
     }
 
     @Test

@@ -66,6 +66,14 @@ public class SubmissionService {
     @Transactional
     public SubmissionDetail create(
             SubmissionCreateRequest request, AuthenticatedUser actor) {
+        if (request.type() == SubmissionType.UPDATE_SONG) {
+            return beginSongEdit(request.targetSongId(), actor);
+        }
+        return createNew(request, actor);
+    }
+
+    private SubmissionDetail createNew(
+            SubmissionCreateRequest request, AuthenticatedUser actor) {
         Long targetSongId = validateTarget(request.type(), request.targetSongId());
         long id = repository.createDraft(actor.id(), request.type(), targetSongId);
         if (targetSongId != null) {
@@ -78,6 +86,20 @@ public class SubmissionService {
                 id,
                 "创建" + typeLabel(request.type()) + "草稿");
         return requireDetail(id, actor);
+    }
+
+    @Transactional
+    public SubmissionDetail beginSongEdit(String targetSongPublicId, AuthenticatedUser actor) {
+        long targetSongId = validateTarget(SubmissionType.UPDATE_SONG, targetSongPublicId);
+        if (!repository.lockTargetSong(targetSongId)) {
+            throw badRequest("submission_target_invalid", "目标歌曲不存在或已删除");
+        }
+        return repository.findOpenSongUpdate(actor.id(), targetSongId)
+                .map(summary -> requireDetail(PublicId.parse(summary.id()), actor))
+                .orElseGet(() -> createNew(
+                        new SubmissionCreateRequest(
+                                SubmissionType.UPDATE_SONG, targetSongPublicId),
+                        actor));
     }
 
     @Transactional(readOnly = true)
@@ -210,6 +232,50 @@ public class SubmissionService {
         return requireDetail(id, actor);
     }
 
+    @Transactional
+    public void delete(String publicId, AuthenticatedUser actor) {
+        long id = PublicId.parse(publicId);
+        SubmissionSummary summary = repository.lockSummary(id)
+                .filter(value -> value.submitterId().equals(Long.toString(actor.id())))
+                .orElseThrow(SubmissionService::notFound);
+        if (summary.status().equals(SubmissionStatus.APPROVED.name())
+                || summary.status().equals(SubmissionStatus.PUBLISHED.name())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "submission_already_approved",
+                    "已通过或已发布的投稿不能删除");
+        }
+        repository.markDeleted(id);
+        auditLogService.record(
+                actor,
+                "SUBMISSION_DELETED",
+                "submission",
+                id,
+                "投稿者撤掉未通过投稿");
+    }
+
+    @Transactional
+    public SubmissionDetail reopen(String publicId, AuthenticatedUser actor) {
+        long id = PublicId.parse(publicId);
+        SubmissionSummary summary = repository.lockSummary(id)
+                .filter(value -> value.submitterId().equals(Long.toString(actor.id())))
+                .orElseThrow(SubmissionService::notFound);
+        if (!summary.status().equals(SubmissionStatus.REJECTED.name())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "submission_not_reopenable",
+                    "只有已驳回的投稿可以重新编辑");
+        }
+        repository.markDraft(id);
+        auditLogService.record(
+                actor,
+                "SUBMISSION_REOPENED",
+                "submission",
+                id,
+                "投稿者按审核反馈重新编辑");
+        return requireDetail(id, actor);
+    }
+
     private PreparedDraft prepareDraft(long submissionId, SubmissionDraftRequest request) {
         List<SubmissionDetail.ArtistRef> existingArtists = repository.findArtists(submissionId);
         Map<String, SubmissionDetail.ArtistRef> existingAuto = new HashMap<>();
@@ -248,9 +314,9 @@ public class SubmissionService {
                     unchangedAuto ? SubmissionMatchSource.AUTO : SubmissionMatchSource.USER,
                     unchangedAuto ? auto.matchScore() : null));
         }
-        if (artistRepository.countActiveByIds(artistIds) != artistIds.size()) {
+        if (artistRepository.countAvailableForSubmissionByIds(artistIds) != artistIds.size()) {
             throw badRequest(
-                    "submission_artist_invalid", "关联歌手不存在或已停用");
+                    "submission_artist_invalid", "关联歌手不存在、已停用或已被驳回");
         }
 
         Long primaryArtistId = request.primaryArtistId() == null
@@ -374,10 +440,16 @@ public class SubmissionService {
 
         Set<String> associatedArtistIds = new HashSet<>();
         artists.forEach(artist -> associatedArtistIds.add(artist.id()));
+        Set<String> associatedArtistNames = new HashSet<>();
+        artists.forEach(artist ->
+                associatedArtistNames.add(SearchNormalizer.normalize(artist.name())));
         List<String> unmatchedKeywords = new ArrayList<>();
         for (ArtistMatchResult.KeywordMatch match : keywordMatches(summary.artistLine())) {
-            if (match.recommendedArtistId() == null
-                    || !associatedArtistIds.contains(match.recommendedArtistId())) {
+            boolean matchedById = match.recommendedArtistId() != null
+                    && associatedArtistIds.contains(match.recommendedArtistId());
+            boolean matchedByName = associatedArtistNames.contains(
+                    SearchNormalizer.normalize(match.keyword()));
+            if (!matchedById && !matchedByName) {
                 unmatchedKeywords.add(match.keyword());
             }
         }
@@ -386,6 +458,17 @@ public class SubmissionService {
                     "artist_keywords_unmatched",
                     "artists",
                     "仍有未关联或无可靠匹配的歌手关键词，可手动修正或保留为空"));
+        }
+
+        List<String> pendingArtistNames = artists.stream()
+                .filter(artist -> artist.status().equals("PENDING"))
+                .map(SubmissionDetail.ArtistRef::name)
+                .toList();
+        if (!pendingArtistNames.isEmpty()) {
+            issues.add(warning(
+                    "pending_artists_present",
+                    "artists",
+                    "投稿包含待审核歌手；歌手通过后才能批准歌曲"));
         }
 
         List<String> pendingTagNames = tags.stream()
@@ -424,7 +507,12 @@ public class SubmissionService {
 
         boolean valid = issues.stream().noneMatch(issue -> issue.level().equals("ERROR"));
         return new SubmissionValidation(
-                valid, issues, unmatchedKeywords, pendingTagNames, missingResources);
+                valid,
+                issues,
+                unmatchedKeywords,
+                pendingArtistNames,
+                pendingTagNames,
+                missingResources);
     }
 
     private List<ArtistMatchResult.KeywordMatch> keywordMatches(String artistLine) {
@@ -466,7 +554,7 @@ public class SubmissionService {
         }
         if (targetSongPublicId == null) {
             throw badRequest(
-                    "submission_target_required", "元数据修改和资源替换必须指定歌曲");
+                    "submission_target_required", "歌曲更新投稿必须指定目标歌曲");
         }
         long targetId = PublicId.parse(targetSongPublicId);
         SongDetail song = songRepository.findById(targetId)
@@ -517,6 +605,7 @@ public class SubmissionService {
             case NEW_SONG -> "新歌";
             case EDIT_METADATA -> "元数据修改";
             case REPLACE_MEDIA -> "资源替换";
+            case UPDATE_SONG -> "歌曲更新";
         };
     }
 

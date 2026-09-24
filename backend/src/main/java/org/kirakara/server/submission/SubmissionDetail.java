@@ -25,6 +25,7 @@ public record SubmissionDetail(
     public record ArtistRef(
             String id,
             String name,
+            String status,
             String role,
             boolean display,
             int order,
