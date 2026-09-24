@@ -1,7 +1,7 @@
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
 import { history, useModel } from '@umijs/max';
-import { Alert, App, Typography } from 'antd';
+import { Alert, App } from 'antd';
 import { useState } from 'react';
 import {
   isHttpStatus,
@@ -25,7 +25,7 @@ export default function LoginPage() {
       const currentUser = await signIn(values);
       await setInitialState({ currentUser });
       message.success(`欢迎，${currentUser.displayName}`);
-      history.replace('/baseline');
+      history.replace('/overview');
       return true;
     } catch (error) {
       if (isHttpStatus(error, 401)) {
@@ -44,7 +44,6 @@ export default function LoginPage() {
       <div className={styles.panel}>
         <LoginForm<LoginCredentials>
           title="Kirakara"
-          subTitle="管理后台"
           onFinish={submit}
           submitter={{ searchConfig: { submitText: '登录' } }}
         >
@@ -75,9 +74,6 @@ export default function LoginPage() {
             rules={[{ required: true, message: '请输入密码' }]}
           />
         </LoginForm>
-        <Typography.Paragraph className={styles.notice} type="secondary">
-          登录状态只保存在同源 HttpOnly Cookie 中；本页面不会把令牌或密码写入浏览器存储。
-        </Typography.Paragraph>
       </div>
     </main>
   );

@@ -5,5 +5,6 @@ export function systemStatusQueryOptions() {
   return queryOptions({
     queryKey: ['system-status'] as const,
     queryFn: () => getSystemStatus(),
+    refetchInterval: 30_000,
   });
 }

@@ -5,11 +5,22 @@ export default [
     layout: false,
   },
   {
-    path: '/baseline',
-    name: '工程基线',
-    icon: 'SafetyCertificateOutlined',
-    access: 'canSubmit',
+    path: '/overview',
+    name: '总览',
+    icon: 'DashboardOutlined',
+    access: 'isAuthenticated',
     component: './Baseline',
+  },
+  {
+    path: '/baseline',
+    redirect: '/overview',
+  },
+  {
+    path: '/submissions/new',
+    name: '新建投稿',
+    icon: 'PlusCircleOutlined',
+    access: 'canSubmit',
+    component: './NewSubmission',
   },
   {
     path: '/submissions',
@@ -27,13 +38,24 @@ export default [
   },
   {
     path: '/reviews',
-    name: '投稿审核',
+    redirect: '/reviews/songs',
+  },
+  {
+    path: '/reviews/songs',
+    name: '歌曲审核',
     icon: 'FileSearchOutlined',
     access: 'canReview',
     component: './Reviews',
   },
   {
-    path: '/reviews/:id',
+    path: '/reviews/artists',
+    name: '歌手审核',
+    icon: 'UserSwitchOutlined',
+    access: 'canReview',
+    component: './ArtistReviews',
+  },
+  {
+    path: '/reviews/songs/:id',
     name: '审核详情',
     access: 'canReview',
     hideInMenu: true,
@@ -41,9 +63,9 @@ export default [
   },
   {
     path: '/catalog',
-    name: '目录管理',
+    name: '曲库管理',
     icon: 'DatabaseOutlined',
-    access: 'canReview',
+    access: 'canAdmin',
     routes: [
       {
         path: '/catalog',
@@ -52,7 +74,7 @@ export default [
       {
         path: '/catalog/songs',
         name: '歌曲与版本',
-        access: 'canReview',
+        access: 'canManageCatalog',
         component: './Songs',
       },
       {
@@ -80,32 +102,33 @@ export default [
     name: '审计日志',
     icon: 'AuditOutlined',
     access: 'canViewAuditLogs',
+    hideInMenu: true,
     component: './AuditLogs',
   },
   {
     path: '/settings/storage',
-    name: '资源存储',
+    name: '存储设置',
     icon: 'CloudServerOutlined',
     access: 'canAdmin',
     component: './StorageSettings',
   },
   {
     path: '/settings/publication',
-    name: '静态曲库发布',
+    name: 'JSON设置',
     icon: 'CloudUploadOutlined',
     access: 'canAdmin',
     component: './PublicationStatus',
   },
   {
     path: '/users',
-    name: '用户与权限',
+    name: '用户管理',
     icon: 'TeamOutlined',
     access: 'canManageUsers',
     component: './Users',
   },
   {
     path: '/',
-    redirect: '/baseline',
+    redirect: '/overview',
   },
   {
     path: '/*',

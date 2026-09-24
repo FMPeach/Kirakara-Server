@@ -15,6 +15,7 @@ import {
 } from '@/features/auth/api';
 import { isUnsafeMethod, readCsrfToken } from '@/features/auth/csrf';
 import type { CurrentUser } from '@/features/auth/types';
+import { buildSidebarMenu } from '@/features/navigation/sidebar';
 
 export type InitialState = {
   currentUser?: CurrentUser;
@@ -62,6 +63,8 @@ export const layout: RunTimeLayoutConfig = ({
     fixedHeader: true,
     fixSiderbar: true,
     footerRender: false,
+    menu: { type: 'group', locale: false },
+    menuDataRender: buildSidebarMenu,
     avatarProps: initialState?.currentUser
       ? {
           icon: <UserOutlined />,
