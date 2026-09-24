@@ -193,7 +193,6 @@ function MergeTagModal({ source, reload }: { source: TagView; reload: () => void
             .map((tag) => ({ label: tag.name, value: tag.id }));
         }}
         rules={[{ required: true, message: '请选择目标标签' }]}
-        extra="提交后先显示影响预览，必须再次确认才会执行。"
       />
     </ModalForm>
   );
@@ -256,10 +255,7 @@ export default function TagsPage() {
   ];
 
   return (
-    <PageContainer
-      title="标签管理"
-      subTitle="名称与别名统一规范化去重；合并会保留历史指向并原子迁移关联"
-    >
+    <PageContainer title="标签管理">
       <ProTable<TagView>
         actionRef={actionRef}
         columns={columns}

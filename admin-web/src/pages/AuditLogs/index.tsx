@@ -61,7 +61,7 @@ export default function AuditLogsPage() {
   ];
 
   return (
-    <PageContainer title="目录审计日志" subTitle="记录 Phase 3 目录管理的权威变更">
+    <PageContainer title="目录审计日志">
       <ProTable<AuditLogView>
         columns={columns}
         rowKey="id"

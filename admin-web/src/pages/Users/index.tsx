@@ -102,7 +102,6 @@ function CreateUserModal({ reload }: ReloadProps) {
         name="roles"
         options={roleOptions}
         rules={[{ required: true, type: 'array', min: 1 }]}
-        extra="审核者自动拥有投稿权限；管理员自动拥有审核和投稿权限。"
       />
     </ModalForm>
   );
@@ -150,7 +149,6 @@ function EditUserModal({ user, reload }: { user: UserView } & ReloadProps) {
         name="roles"
         options={roleOptions}
         rules={[{ required: true, type: 'array', min: 1 }]}
-        extra="这里保存的是直接授予的角色；继承权限由服务端统一计算。"
       />
     </ModalForm>
   );
@@ -256,10 +254,7 @@ export default function UsersPage() {
   ];
 
   return (
-    <PageContainer
-      title="用户与权限"
-      subTitle="仅管理员可见，实际授权始终由服务端校验"
-    >
+    <PageContainer title="用户与权限">
       <ProTable<UserView>
         actionRef={actionRef}
         columns={columns}

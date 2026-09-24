@@ -43,7 +43,6 @@ export default function PublicationStatusPage() {
   return (
     <PageContainer
       title="静态曲库发布"
-      subTitle="生成固定 JSON 后由 NGINX 独立提供给 App"
       extra={[
         <Button
           key="rebuild"
@@ -82,7 +81,7 @@ export default function PublicationStatusPage() {
                 : status.filesReady
                   ? '静态曲库已就绪'
                   : '尚未生成完整静态曲库'}
-          description={status.lastError ?? '连续变更会自动合并；Java 停止后，NGINX 仍可提供最后一次成功生成的文件。'}
+          description={status.lastError ?? undefined}
         />
 
         <ProCard title="发布状态" variant="outlined">
@@ -130,10 +129,6 @@ export default function PublicationStatusPage() {
               </Typography.Text>
             ))}
           </Space>
-          <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
-            兼容旧 mock 的 /api/catalog/artists、songs、categories、rankings 由 NGINX
-            精确重定向到这些文件。手动刷新可追加 ?r=&lt;timestamp&gt;，不会创建版本目录。
-          </Typography.Paragraph>
         </ProCard>
       </Space>
     </PageContainer>

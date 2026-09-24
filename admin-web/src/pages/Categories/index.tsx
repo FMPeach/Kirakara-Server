@@ -144,7 +144,7 @@ export default function CategoriesPage() {
   ];
 
   return (
-    <PageContainer title="分类管理" subTitle="歌曲分类与歌手分组共享一套管理入口">
+    <PageContainer title="分类管理">
       <ProTable<CategoryView>
         actionRef={actionRef}
         columns={columns}
