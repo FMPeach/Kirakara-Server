@@ -50,6 +50,20 @@ export async function getSubmission(
   });
 }
 
+/** 投稿者撤掉尚未通过的投稿 DELETE /api/manage/submissions/${param0} */
+export async function deleteSubmission(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.deleteSubmissionParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<any>(`/api/manage/submissions/${param0}`, {
+    method: "DELETE",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
 /** 保存投稿草稿 PATCH /api/manage/submissions/${param0} */
 export async function updateSubmission(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
@@ -86,6 +100,23 @@ export async function matchSubmissionArtists(
   );
 }
 
+/** 按审核反馈重新编辑已驳回投稿 POST /api/manage/submissions/${param0}/reopen */
+export async function reopenSubmission(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.reopenSubmissionParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.SubmissionDetail>(
+    `/api/manage/submissions/${param0}/reopen`,
+    {
+      method: "POST",
+      params: { ...queryParams },
+      ...(options || {}),
+    }
+  );
+}
+
 /** 完成服务端校验并提交审核 POST /api/manage/submissions/${param0}/submit */
 export async function submitSubmission(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
@@ -95,6 +126,23 @@ export async function submitSubmission(
   const { id: param0, ...queryParams } = params;
   return request<API.SubmissionDetail>(
     `/api/manage/submissions/${param0}/submit`,
+    {
+      method: "POST",
+      params: { ...queryParams },
+      ...(options || {}),
+    }
+  );
+}
+
+/** 打开或创建当前用户对歌曲的统一编辑工单 POST /api/manage/submissions/song/${param0}/edit */
+export async function beginSongEdit(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.beginSongEditParams,
+  options?: { [key: string]: any }
+) {
+  const { songId: param0, ...queryParams } = params;
+  return request<API.SubmissionDetail>(
+    `/api/manage/submissions/song/${param0}/edit`,
     {
       method: "POST",
       params: { ...queryParams },

@@ -12,12 +12,7 @@ import type {
   SubmissionSummaryView,
   SubmissionType,
 } from '@/features/submissions/api';
-
-const typeLabels: Record<SubmissionType, string> = {
-  NEW_SONG: '新歌投稿',
-  EDIT_METADATA: '修改元数据',
-  REPLACE_MEDIA: '替换资源',
-};
+import { submissionTypeLabels } from '@/features/submissions/labels';
 
 const statusLabels: Partial<Record<SubmissionStatus, string>> = {
   SUBMITTED: '待领取',
@@ -46,9 +41,9 @@ export default function ReviewsPage() {
       dataIndex: 'type',
       width: 130,
       valueEnum: Object.fromEntries(
-        Object.entries(typeLabels).map(([key, text]) => [key, { text }]),
+        Object.entries(submissionTypeLabels).map(([key, text]) => [key, { text }]),
       ),
-      render: (_, submission) => <Tag>{typeLabels[submission.type]}</Tag>,
+      render: (_, submission) => <Tag>{submissionTypeLabels[submission.type]}</Tag>,
     },
     {
       title: '状态',
@@ -95,7 +90,7 @@ export default function ReviewsPage() {
           icon={<EyeOutlined />}
           key="review"
           type="link"
-          onClick={() => history.push(`/reviews/${submission.id}`)}
+          onClick={() => history.push(`/reviews/songs/${submission.id}`)}
         >
           {submission.status === 'SUBMITTED' ? '领取/查看' : '查看'}
         </Button>,
@@ -104,10 +99,7 @@ export default function ReviewsPage() {
   ];
 
   return (
-    <PageContainer
-      title="投稿审核"
-      subTitle="默认只显示待领取和审核中的投稿；领取后仅负责人能修改或决策"
-    >
+    <PageContainer title="歌曲审核">
       <ProTable<SubmissionSummaryView>
         columns={columns}
         rowKey="id"

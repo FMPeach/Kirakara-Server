@@ -1,30 +1,24 @@
-import { EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import {
-  type ActionType,
-  ModalForm,
   PageContainer,
+  type ActionType,
   type ProColumns,
-  ProFormDependency,
-  ProFormSelect,
   ProTable,
 } from '@ant-design/pro-components';
 import { history } from '@umijs/max';
-import { App, Button, Space, Tag, Typography } from 'antd';
-import { useRef } from 'react';
-import { listSongs } from '@/features/songs/api';
+import { App, Button, Grid, Space, Tag, Typography } from 'antd';
+import { useRef, useState } from 'react';
 import {
-  createSubmission,
+  beginSongEdit,
+  deleteSubmission,
   listMySubmissions,
+  reopenSubmission,
   type SubmissionStatus,
   type SubmissionSummaryView,
   type SubmissionType,
 } from '@/features/submissions/api';
-
-const typeLabels: Record<SubmissionType, string> = {
-  NEW_SONG: '新歌投稿',
-  EDIT_METADATA: '修改元数据',
-  REPLACE_MEDIA: '替换资源',
-};
+import { submissionTypeLabels } from '@/features/submissions/labels';
+import { canWithdrawSubmission, publishedSongToEdit } from '@/features/submissions/workflow';
 
 const statusLabels: Record<SubmissionStatus, string> = {
   DRAFT: '草稿',
@@ -44,89 +38,124 @@ const statusColors: Record<SubmissionStatus, string> = {
   PUBLISHED: 'cyan',
 };
 
-interface CreateSubmissionValues {
-  type: SubmissionType;
-  targetSongId?: string;
-}
-
-function CreateSubmissionModal({ reload }: { reload: () => void }) {
-  const { message } = App.useApp();
-  return (
-    <ModalForm<CreateSubmissionValues>
-      title="创建投稿草稿"
-      trigger={
-        <Button icon={<PlusOutlined />} type="primary">
-          创建投稿
-        </Button>
-      }
-      initialValues={{ type: 'NEW_SONG' }}
-      modalProps={{ destroyOnHidden: true }}
-      onFinish={async ({ type, targetSongId }) => {
-        if (type !== 'NEW_SONG' && !targetSongId) {
-          message.warning('修改元数据或替换资源时必须选择现有歌曲');
-          return false;
-        }
-        try {
-          const detail = await createSubmission({
-            type,
-            targetSongId: type === 'NEW_SONG' ? undefined : targetSongId,
-          });
-          reload();
-          history.push(`/submissions/${detail.submission.id}`);
-          return true;
-        } catch {
-          message.error('草稿创建失败，请检查目标歌曲和账号权限');
-          return false;
-        }
-      }}
-    >
-      <ProFormSelect
-        label="投稿类型"
-        name="type"
-        options={Object.entries(typeLabels).map(([value, label]) => ({
-          label,
-          value,
-        }))}
-        rules={[{ required: true }]}
-      />
-      <ProFormDependency name={['type']}>
-        {({ type }) =>
-          type === 'NEW_SONG' ? (
-            <Typography.Paragraph type="secondary">
-              新歌从空白草稿开始；创建后可在编辑页填写元数据并上传或登记资源。
-            </Typography.Paragraph>
-          ) : (
-            <ProFormSelect
-              label="目标歌曲"
-              name="targetSongId"
-              showSearch
-              debounceTime={300}
-              request={async ({ keyWords }) => {
-                const response = await listSongs({
-                  query: keyWords,
-                  pageSize: 20,
-                });
-                return response.items.map((song) => ({
-                  label: `${song.title} · ${song.artistLine || '未填写歌手'}`,
-                  value: song.id,
-                }));
-              }}
-              rules={[{ required: true, message: '请选择目标歌曲' }]}
-            />
-          )
-        }
-      </ProFormDependency>
-    </ModalForm>
-  );
-}
-
 export default function SubmissionsPage() {
+  const { message, modal } = App.useApp();
+  const screens = Grid.useBreakpoint();
+  const compact = !screens.xl;
   const actionRef = useRef<ActionType | undefined>(undefined);
-  const reload = () => void actionRef.current?.reload();
-  const columns: ProColumns<SubmissionSummaryView>[] = [
+  const [workingId, setWorkingId] = useState<string>();
+
+  const openSongEdit = async (songId: string) => {
+    setWorkingId(songId);
+    try {
+      const detail = await beginSongEdit(songId);
+      history.push(`/submissions/${detail.submission.id}`);
+    } catch {
+      message.error('无法打开歌曲编辑，请重试');
+    } finally {
+      setWorkingId(undefined);
+    }
+  };
+
+  const reopen = async (submissionId: string) => {
+    setWorkingId(submissionId);
+    try {
+      await reopenSubmission(submissionId);
+      history.push(`/submissions/${submissionId}`);
+    } catch {
+      message.error('无法重新编辑这份投稿，请刷新后重试');
+    } finally {
+      setWorkingId(undefined);
+    }
+  };
+
+  const confirmDelete = (submission: SubmissionSummaryView) => {
+    modal.confirm({
+      title: `删除“${submission.title || '未命名草稿'}”？`,
+      content: '投稿将从你的列表和审核队列撤下，无法在页面恢复；已上传的媒体对象暂不会物理清除。',
+      okText: '删除投稿',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        await deleteSubmission(submission.id);
+        void actionRef.current?.reload();
+        message.success('投稿已删除');
+      },
+    });
+  };
+
+  const submissionActions = (submission: SubmissionSummaryView) => [
+    <Button
+      icon={<EditOutlined />}
+      key="open"
+      onClick={() => history.push(`/submissions/${submission.id}`)}
+      type="link"
+    >
+      {submission.status === 'DRAFT' ? '编辑' : '查看'}
+    </Button>,
+    submission.status === 'REJECTED' ? (
+      <Button
+        key="reopen"
+        type="link"
+        loading={workingId === submission.id}
+        onClick={() => void reopen(submission.id)}
+      >
+        按反馈修改
+      </Button>
+    ) : null,
+    publishedSongToEdit(submission) ? (
+      <Button
+        icon={<EditOutlined />}
+        key="edit-song"
+        type="link"
+        loading={workingId === submission.resultSongId}
+        onClick={() => void openSongEdit(submission.resultSongId!)}
+      >
+        编辑歌曲
+      </Button>
+    ) : null,
+    canWithdrawSubmission(submission.status) ? (
+      <Button
+        danger
+        icon={<DeleteOutlined />}
+        key="delete"
+        type="link"
+        onClick={() => confirmDelete(submission)}
+      >
+        删除
+      </Button>
+    ) : null,
+  ];
+
+  const columns: ProColumns<SubmissionSummaryView>[] = compact ? [
     {
       title: '标题或外显歌手',
       dataIndex: 'title',
+      render: (_, submission) => (
+        <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+          <Space wrap>
+            <Tag color={statusColors[submission.status]}>
+              {statusLabels[submission.status]}
+            </Tag>
+            <Tag>{submissionTypeLabels[submission.type]}</Tag>
+          </Space>
+          <Typography.Text strong>{submission.title || '未命名草稿'}</Typography.Text>
+          <Typography.Text type="secondary">
+            {submission.artistLine || '尚未填写 artistLine'}
+          </Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            最近更新：{submission.updatedAt
+              ? new Date(submission.updatedAt).toLocaleString('zh-CN')
+              : '—'}
+          </Typography.Text>
+          <Space wrap size={[0, 0]}>{submissionActions(submission)}</Space>
+        </Space>
+      ),
+    },
+  ] : [
+    {
+      title: '标题或外显歌手',
+      dataIndex: 'title',
+      width: 280,
       render: (_, submission) => (
         <Space orientation="vertical" size={0}>
           <Typography.Text strong>
@@ -143,9 +172,9 @@ export default function SubmissionsPage() {
       dataIndex: 'type',
       width: 130,
       valueEnum: Object.fromEntries(
-        Object.entries(typeLabels).map(([key, text]) => [key, { text }]),
+        Object.entries(submissionTypeLabels).map(([key, text]) => [key, { text }]),
       ),
-      render: (_, submission) => <Tag>{typeLabels[submission.type]}</Tag>,
+      render: (_, submission) => <Tag>{submissionTypeLabels[submission.type]}</Tag>,
     },
     {
       title: '状态',
@@ -170,29 +199,18 @@ export default function SubmissionsPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: 110,
-      render: (_, submission) => [
-        <Button
-          icon={<EditOutlined />}
-          key="edit"
-          onClick={() => history.push(`/submissions/${submission.id}`)}
-          type="link"
-        >
-          {submission.status === 'DRAFT' ? '继续填写' : '查看'}
-        </Button>,
-      ],
+      width: 260,
+      render: (_, submission) => submissionActions(submission),
     },
   ];
 
   return (
-    <PageContainer
-      title="我的投稿"
-      subTitle="草稿可随时恢复；自动建议只辅助录入，最终关联可手动修正"
-    >
+    <PageContainer title="我的投稿">
       <ProTable<SubmissionSummaryView>
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: compact ? undefined : 970 }}
         search={{ labelWidth: 'auto' }}
         request={async (params) => {
           const response = await listMySubmissions({
@@ -206,7 +224,14 @@ export default function SubmissionsPage() {
         }}
         pagination={{ defaultPageSize: 20, showSizeChanger: true }}
         toolBarRender={() => [
-          <CreateSubmissionModal key="create" reload={reload} />,
+          <Button
+            key="create"
+            icon={<PlusOutlined />}
+            type="primary"
+            onClick={() => history.push('/submissions/new')}
+          >
+            新建投稿
+          </Button>,
         ]}
       />
     </PageContainer>

@@ -1,14 +1,17 @@
 import { ensureCsrfCookie } from '@/features/auth/api';
 import {
+  beginSongEdit as beginSongEditRequest,
   createSubmission as createSubmissionRequest,
+  deleteSubmission as deleteSubmissionRequest,
   getSubmission as getSubmissionRequest,
   listMySubmissions as listMySubmissionsRequest,
   matchSubmissionArtists as matchSubmissionArtistsRequest,
+  reopenSubmission as reopenSubmissionRequest,
   submitSubmission as submitSubmissionRequest,
   updateSubmission as updateSubmissionRequest,
 } from '@/services/kirakara/submissionController';
 
-export type SubmissionType = 'NEW_SONG' | 'EDIT_METADATA' | 'REPLACE_MEDIA';
+export type SubmissionType = 'NEW_SONG' | 'EDIT_METADATA' | 'REPLACE_MEDIA' | 'UPDATE_SONG';
 export type SubmissionStatus =
   | 'DRAFT'
   | 'SUBMITTED'
@@ -45,6 +48,7 @@ export interface SubmissionSummaryView {
 export interface SubmissionArtistView {
   id: string;
   name: string;
+  status: 'ACTIVE' | 'PENDING' | 'DISABLED';
   role: string;
   display: boolean;
   order: number;
@@ -70,6 +74,7 @@ export interface SubmissionValidationView {
     message: string;
   }>;
   unmatchedArtistKeywords: string[];
+  pendingArtistNames: string[];
   pendingTagNames: string[];
   missingResourceTypes: string[];
 }
@@ -136,6 +141,7 @@ const submissionTypes: SubmissionType[] = [
   'NEW_SONG',
   'EDIT_METADATA',
   'REPLACE_MEDIA',
+  'UPDATE_SONG',
 ];
 const submissionStatuses: SubmissionStatus[] = [
   'DRAFT',
@@ -209,6 +215,11 @@ export function toSubmissionDetail(
     artists: (response.artists ?? []).map((artist, order) => ({
       id: required(artist.id, '投稿歌手响应缺少 ID'),
       name: required(artist.name, '投稿歌手响应缺少名称'),
+      status: oneOf(
+        artist.status,
+        ['ACTIVE', 'PENDING', 'DISABLED'] as const,
+        '投稿歌手响应包含未知状态',
+      ),
       role: required(artist.role, '投稿歌手响应缺少角色'),
       display: artist.display ?? true,
       order: artist.order ?? order,
@@ -266,6 +277,7 @@ export function toSubmissionDetail(
       })),
       unmatchedArtistKeywords:
         response.validation?.unmatchedArtistKeywords ?? [],
+      pendingArtistNames: response.validation?.pendingArtistNames ?? [],
       pendingTagNames: response.validation?.pendingTagNames ?? [],
       missingResourceTypes: response.validation?.missingResourceTypes ?? [],
     },
@@ -298,6 +310,21 @@ export async function createSubmission(input: {
 }): Promise<SubmissionDetailView> {
   await ensureCsrfCookie();
   return toSubmissionDetail(await createSubmissionRequest(input));
+}
+
+export async function beginSongEdit(songId: string): Promise<SubmissionDetailView> {
+  await ensureCsrfCookie();
+  return toSubmissionDetail(await beginSongEditRequest({ songId }));
+}
+
+export async function deleteSubmission(id: string): Promise<void> {
+  await ensureCsrfCookie();
+  await deleteSubmissionRequest({ id });
+}
+
+export async function reopenSubmission(id: string): Promise<SubmissionDetailView> {
+  await ensureCsrfCookie();
+  return toSubmissionDetail(await reopenSubmissionRequest({ id }));
 }
 
 export async function getSubmission(id: string): Promise<SubmissionDetailView> {

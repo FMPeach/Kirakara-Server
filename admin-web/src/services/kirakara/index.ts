@@ -14,6 +14,7 @@ import * as categoryController from "./categoryController";
 import * as authController from "./authController";
 import * as externalAssetController from "./externalAssetController";
 import * as artistController from "./artistController";
+import * as artistReviewController from "./artistReviewController";
 import * as systemController from "./systemController";
 import * as auditLogController from "./auditLogController";
 export default {
@@ -29,6 +30,7 @@ export default {
   authController,
   externalAssetController,
   artistController,
+  artistReviewController,
   systemController,
   auditLogController,
 };

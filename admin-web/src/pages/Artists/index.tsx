@@ -11,6 +11,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@umijs/max';
 import { App, Button, Space, Tag, Typography } from 'antd';
 import { useRef } from 'react';
 import {
@@ -22,23 +23,8 @@ import {
   type ArtistView,
   updateArtist,
 } from '@/features/artists/api';
+import { artistTypeLabels, artistTypeOptions } from '@/features/artists/options';
 import { listCategories } from '@/features/categories/api';
-
-const artistTypeOptions = [
-  { label: '歌手', value: 'solo' },
-  { label: '组合', value: 'group' },
-  { label: '社团', value: 'circle' },
-  { label: '角色', value: 'character' },
-  { label: '声优', value: 'voice_actor' },
-  { label: '声库', value: 'vocal_synth' },
-  { label: '创作者', value: 'creator' },
-  { label: '乐队', value: 'band' },
-  { label: '其他', value: 'other' },
-];
-
-const artistTypeLabels = Object.fromEntries(
-  artistTypeOptions.map((option) => [option.value, option.label]),
-);
 
 const statusOptions = [
   { label: '启用', value: 'ACTIVE' },
@@ -68,7 +54,6 @@ function ArtistFields({
         label="歌手分组"
         name="categoryIds"
         options={categoryOptions}
-        extra="仅关联启用的歌手分组；标准名、别名和分组各自独立保存。"
       />
       <ProFormSelect
         label="状态"
@@ -237,6 +222,7 @@ export default function ArtistsPage() {
       width: 110,
       valueEnum: {
         ACTIVE: { text: '启用', status: 'Success' },
+        PENDING: { text: '待审核', status: 'Warning' },
         DISABLED: { text: '停用', status: 'Default' },
       },
     },
@@ -244,22 +230,21 @@ export default function ArtistsPage() {
       title: '操作',
       valueType: 'option',
       width: 90,
-      render: (_, artist) => [
-        <EditArtistModal
-          artist={artist}
-          categoryOptions={categoryOptions}
-          key="edit"
-          reload={reload}
-        />,
-      ],
+      render: (_, artist) => artist.status === 'PENDING'
+        ? [<Link key="review" to="/reviews/artists">前往审核</Link>]
+        : [
+            <EditArtistModal
+              artist={artist}
+              categoryOptions={categoryOptions}
+              key="edit"
+              reload={reload}
+            />,
+          ],
     },
   ];
 
   return (
-    <PageContainer
-      title="歌手管理"
-      subTitle="标准名、别名和歌曲 artistLine 互不自动覆盖"
-    >
+    <PageContainer title="歌手管理">
       <ProTable<ArtistView>
         actionRef={actionRef}
         columns={columns}

@@ -1,4 +1,5 @@
 import {
+  EditOutlined,
   EyeInvisibleOutlined,
   HistoryOutlined,
   RollbackOutlined,
@@ -11,9 +12,10 @@ import {
   ProDescriptions,
   ProTable,
 } from '@ant-design/pro-components';
-import { useAccess } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import { App, Button, Drawer, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { beginSongEdit } from '@/features/submissions/api';
 import {
   activateSongRevision,
   hideSong,
@@ -87,9 +89,6 @@ function RevisionDrawer({
       title={song ? `${song.title} · 媒体 revision` : '媒体 revision'}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        <Typography.Paragraph type="secondary">
-          每个 revision 都保留自己的不可变资源和全部位置。切回旧版本只切换当前指针，不删除新旧资源。
-        </Typography.Paragraph>
         {revisions.map((revision) => (
           <ProDescriptions
             bordered
@@ -200,7 +199,20 @@ export default function SongsPage() {
   const { message, modal } = App.useApp();
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [selectedSong, setSelectedSong] = useState<SongOptionView>();
+  const [openingSongId, setOpeningSongId] = useState<string>();
   const reload = () => void actionRef.current?.reload();
+
+  const editSong = async (songId: string) => {
+    setOpeningSongId(songId);
+    try {
+      const detail = await beginSongEdit(songId);
+      history.push(`/submissions/${detail.submission.id}`);
+    } catch {
+      message.error('无法打开歌曲编辑，请重试');
+    } finally {
+      setOpeningSongId(undefined);
+    }
+  };
 
   const changeVisibility = (
     song: SongOptionView,
@@ -258,8 +270,19 @@ export default function SongsPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: access.canAdmin ? 250 : 110,
+      width: access.canAdmin ? 330 : 110,
       render: (_, song) => [
+        access.canAdmin && song.status !== 'DELETED' ? (
+          <Button
+            icon={<EditOutlined />}
+            key="edit"
+            type="link"
+            loading={openingSongId === song.id}
+            onClick={() => void editSong(song.id)}
+          >
+            编辑
+          </Button>
+        ) : null,
         <Button
           icon={<HistoryOutlined />}
           key="revisions"
@@ -294,10 +317,7 @@ export default function SongsPage() {
   ];
 
   return (
-    <PageContainer
-      title="歌曲与媒体版本"
-      subTitle="PostgreSQL 管理权威元数据；资源字节位于配置的本机或对象存储位置"
-    >
+    <PageContainer title="歌曲与媒体版本">
       <ProTable<SongOptionView>
         actionRef={actionRef}
         columns={columns}

@@ -1,0 +1,57 @@
+.editor {
+  width: 100%;
+}
+
+.tags {
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 6px;
+  background: var(--ant-color-bg-container);
+}
+
+.tag {
+  margin-inline-end: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.empty {
+  line-height: 22px;
+}
+
+.picker {
+  width: min(100%, 420px);
+  margin-top: 8px;
+}
+
+.matchDialog {
+  width: 100%;
+}
+
+.candidates {
+  width: 100%;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.candidate {
+  display: block;
+  padding: 8px 4px;
+}
+
+.displayChoice {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.settings {
+  width: 250px;
+}
+
+.settingLabel {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}

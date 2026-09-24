@@ -1,13 +1,14 @@
 import { ensureCsrfCookie } from '@/features/auth/api';
 import {
   createArtist as createArtistRequest,
+  createPendingArtist as createPendingArtistRequest,
   getArtist as getArtistRequest,
   listArtists as listArtistsRequest,
   suggestArtists as suggestArtistsRequest,
   updateArtist as updateArtistRequest,
 } from '@/services/kirakara/artistController';
 
-export type ArtistStatus = 'ACTIVE' | 'DISABLED';
+export type ArtistStatus = 'ACTIVE' | 'PENDING' | 'DISABLED';
 
 export interface ArtistAlias {
   id?: string;
@@ -57,7 +58,7 @@ export interface ArtistQuery {
 }
 
 function artistStatus(value?: string): ArtistStatus {
-  if (value !== 'ACTIVE' && value !== 'DISABLED') {
+  if (value !== 'ACTIVE' && value !== 'PENDING' && value !== 'DISABLED') {
     throw new Error('歌手响应包含未知状态');
   }
   return value;
@@ -117,6 +118,11 @@ export async function createArtist(
 ): Promise<ArtistDetailView> {
   await ensureCsrfCookie();
   return toDetail(await createArtistRequest(input));
+}
+
+export async function createPendingArtist(name: string): Promise<ArtistDetailView> {
+  await ensureCsrfCookie();
+  return toDetail(await createPendingArtistRequest({ name }));
 }
 
 export async function updateArtist(

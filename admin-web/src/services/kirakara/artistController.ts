@@ -69,6 +69,21 @@ export async function updateArtist(
   });
 }
 
+/** 创建或复用待审核歌手 POST /api/manage/artists/pending */
+export async function createPendingArtist(
+  body: API.PendingArtistRequest,
+  options?: { [key: string]: any }
+) {
+  return request<API.ArtistDetail>("/api/manage/artists/pending", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    data: body,
+    ...(options || {}),
+  });
+}
+
 /** 按标准名和别名建议歌手 GET /api/manage/artists/suggest */
 export async function suggestArtists(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)

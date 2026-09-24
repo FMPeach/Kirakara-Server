@@ -13,6 +13,10 @@ declare namespace API {
     violations?: FieldViolation[];
   };
 
+  type approveArtistReviewParams = {
+    id: string;
+  };
+
   type approveSubmissionParams = {
     id: string;
   };
@@ -53,7 +57,7 @@ declare namespace API {
     type: string;
     note?: string;
     avatarUri?: string;
-    status: "ACTIVE" | "DISABLED";
+    status: "ACTIVE" | "PENDING" | "DISABLED";
     aliases: ArtistAliasInput[];
     categoryIds: string[];
   };
@@ -63,6 +67,30 @@ declare namespace API {
     role?: string;
     display?: boolean;
     order?: number;
+  };
+
+  type ArtistReviewDecisionRequest = {
+    name: string;
+    type: string;
+    note?: string;
+    message?: string;
+  };
+
+  type ArtistReviewSummary = {
+    id?: string;
+    artistId?: string;
+    name?: string;
+    type?: string;
+    note?: string;
+    artistStatus?: string;
+    status?: string;
+    submitterId?: string;
+    submitterName?: string;
+    reviewerId?: string;
+    reviewerName?: string;
+    reviewerMessage?: string;
+    createdAt?: string;
+    reviewedAt?: string;
   };
 
   type ArtistSuggestion = {
@@ -118,6 +146,10 @@ declare namespace API {
     createdAt?: string;
   };
 
+  type beginSongEditParams = {
+    songId: string;
+  };
+
   type CategoryMutationRequest = {
     type: string;
     name: string;
@@ -168,6 +200,10 @@ declare namespace API {
     roles?: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
   };
 
+  type deleteSubmissionParams = {
+    id: string;
+  };
+
   type FieldViolation = {
     field?: string;
     message?: string;
@@ -197,9 +233,16 @@ declare namespace API {
     id: string;
   };
 
+  type listArtistReviewsParams = {
+    q?: string;
+    status?: "PENDING" | "APPROVED" | "REJECTED";
+    page?: number;
+    pageSize?: number;
+  };
+
   type listArtistsParams = {
     q?: string;
-    status?: "ACTIVE" | "DISABLED";
+    status?: "ACTIVE" | "PENDING" | "DISABLED";
     page?: number;
     pageSize?: number;
   };
@@ -221,7 +264,7 @@ declare namespace API {
 
   type listMySubmissionsParams = {
     q?: string;
-    type?: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA";
+    type?: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA" | "UPDATE_SONG";
     status?:
       | "DRAFT"
       | "SUBMITTED"
@@ -235,7 +278,7 @@ declare namespace API {
 
   type listReviewQueueParams = {
     q?: string;
-    type?: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA";
+    type?: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA" | "UPDATE_SONG";
     status?:
       | "DRAFT"
       | "SUBMITTED"
@@ -294,6 +337,13 @@ declare namespace API {
     id: string;
   };
 
+  type PageResponseArtistReviewSummary = {
+    items?: ArtistReviewSummary[];
+    page?: number;
+    pageSize?: number;
+    total?: number;
+  };
+
   type PageResponseArtistSummary = {
     items?: ArtistSummary[];
     page?: number;
@@ -343,6 +393,10 @@ declare namespace API {
     total?: number;
   };
 
+  type PendingArtistRequest = {
+    name: string;
+  };
+
   type PreparedUploadResponse = {
     uploadId?: string;
     assetType?: "video" | "vocal" | "inst" | "cover" | "krl";
@@ -385,12 +439,24 @@ declare namespace API {
     originalFilename: string;
   };
 
+  type RejectArtistRequest = {
+    message: string;
+  };
+
+  type rejectArtistReviewParams = {
+    id: string;
+  };
+
   type rejectSubmissionParams = {
     id: string;
   };
 
   type RejectSubmissionRequest = {
     message: string;
+  };
+
+  type reopenSubmissionParams = {
+    id: string;
   };
 
   type ResetPasswordRequest = {
@@ -506,6 +572,7 @@ declare namespace API {
   type SubmissionArtistView = {
     id?: string;
     name?: string;
+    status?: string;
     role?: string;
     display?: boolean;
     order?: number;
@@ -520,7 +587,7 @@ declare namespace API {
   };
 
   type SubmissionCreateRequest = {
-    type: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA";
+    type: "NEW_SONG" | "EDIT_METADATA" | "REPLACE_MEDIA" | "UPDATE_SONG";
     targetSongId?: string;
   };
 
@@ -619,6 +686,7 @@ declare namespace API {
     validForSubmit?: boolean;
     issues?: SubmissionValidationIssue[];
     unmatchedArtistKeywords?: string[];
+    pendingArtistNames?: string[];
     pendingTagNames?: string[];
     missingResourceTypes?: string[];
   };

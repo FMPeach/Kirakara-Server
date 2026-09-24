@@ -43,12 +43,7 @@ import {
 } from '@/features/reviews/form-model';
 import { listTags, type TagView } from '@/features/tags/api';
 import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
-
-const typeLabels = {
-  NEW_SONG: '新歌投稿',
-  EDIT_METADATA: '修改元数据',
-  REPLACE_MEDIA: '替换资源',
-};
+import { submissionTypeLabels } from '@/features/submissions/labels';
 
 const statusLabels = {
   SUBMITTED: '待领取',
@@ -119,6 +114,7 @@ function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
         (asset) => `${asset.type} v${asset.version} ${asset.state}`,
       )),
       after: proposal.submission.type === 'EDIT_METADATA'
+        || (proposal.submission.type === 'UPDATE_SONG' && proposal.files.length === 0)
         ? '保持当前 revision'
         : formatValues(proposal.files.map(
             (file) => `${file.type} · ${file.provider} · ${file.state}`,
@@ -148,13 +144,6 @@ function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
         options={false}
         pagination={false}
         toolBarRender={false}
-      />
-      <Alert
-        style={{ marginTop: 12 }}
-        type="info"
-        showIcon
-        title="artistLine 与关联歌手完全独立"
-        description="审核员修改歌手 ID、角色或主歌手时，服务端不会自动改写 artistLine；上表展示的是将原样保存的纯文本。"
       />
     </ProCard>
   );
@@ -440,7 +429,7 @@ export default function ReviewEditorPage() {
           status="404"
           title="无法读取审核详情"
           subTitle="投稿不存在、尚未提交，或当前账号没有审核权限。"
-          extra={<Button onClick={() => history.push('/reviews')}>返回审核队列</Button>}
+          extra={<Button onClick={() => history.push('/reviews/songs')}>返回审核队列</Button>}
         />
       </PageContainer>
     );
@@ -481,12 +470,12 @@ export default function ReviewEditorPage() {
   return (
     <PageContainer
       title={summary.title || '未命名投稿'}
-      subTitle={`${typeLabels[summary.type]} · ${statusLabels[summary.status]}`}
+      subTitle={`${submissionTypeLabels[summary.type]} · ${statusLabels[summary.status]}`}
       extra={[
         <Button
           icon={<ArrowLeftOutlined />}
           key="back"
-          onClick={() => history.push('/reviews')}
+          onClick={() => history.push('/reviews/songs')}
         >
           返回审核队列
         </Button>,
@@ -512,7 +501,6 @@ export default function ReviewEditorPage() {
             type="warning"
             showIcon
             title={`该投稿由 ${summary.reviewerName ?? '其他审核员'} 负责`}
-            description="你可以查看，但服务端只允许领取者保存修正、替换资源或作出审核决定。"
           />
         )}
         {summary.status === 'PUBLISHED' && (
@@ -564,7 +552,6 @@ export default function ReviewEditorPage() {
               label="外显歌手 artistLine"
               name="artistLine"
               rules={[{ required: true, max: 500 }]}
-              extra="纯文本原样保存；修改下方歌手 ID 不会自动覆盖这里。"
             />
             <ProFormText
               label="封面色"
@@ -583,7 +570,6 @@ export default function ReviewEditorPage() {
 
           <ProCard
             title="关联歌手"
-            subTitle="审核保存后，所有行由服务端标记为 REVIEWER；不反写 artistLine"
             variant="outlined"
           >
             <EditableProTable<ReviewArtistRow>
@@ -618,7 +604,6 @@ export default function ReviewEditorPage() {
               name="primaryArtistId"
               allowClear
               options={primaryArtistOptions}
-              extra="只能选择上表中已关联的歌手。"
             />
           </ProCard>
 
@@ -699,7 +684,6 @@ export default function ReviewEditorPage() {
             type="info"
             showIcon
             title="纯元数据投稿不接受资源上传"
-            description="批准后沿用目标歌曲当前媒体 revision。"
           />
         ) : (
           <SubmissionResourcePanel

@@ -1,5 +1,6 @@
 import {
   ArrowLeftOutlined,
+  EditOutlined,
   SaveOutlined,
   SendOutlined,
   SyncOutlined,
@@ -10,16 +11,24 @@ import {
   ProForm,
   ProFormDependency,
   type ProFormInstance,
-  ProFormList,
   ProFormSelect,
-  ProFormSwitch,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { history, useParams } from '@umijs/max';
-import { Alert, App, Button, Result, Space, Spin, Tag, Typography } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Collapse,
+  Form,
+  Result,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listArtists, suggestArtists } from '@/features/artists/api';
 import { listCategories } from '@/features/categories/api';
 import {
   resolveTagEntry,
@@ -27,14 +36,17 @@ import {
   suggestTags,
 } from '@/features/tags/api';
 import {
+  beginSongEdit,
   getSubmission,
   matchSubmissionArtists,
+  reopenSubmission,
   saveSubmission,
   submitSubmission,
   type ArtistKeywordMatchView,
   type SubmissionDetailView,
   type SubmissionTagInput,
 } from '@/features/submissions/api';
+import { submissionTypeLabels } from '@/features/submissions/labels';
 import {
   buildSubmissionDraft,
   MAX_SUBMISSION_TAGS,
@@ -42,13 +54,8 @@ import {
   TAG_VALUE_PREFIX,
   tagValue,
 } from '@/features/submissions/form-model';
+import ArtistRelationTags from '@/components/ArtistRelationTags';
 import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
-
-const typeLabels = {
-  NEW_SONG: '新歌投稿',
-  EDIT_METADATA: '修改元数据',
-  REPLACE_MEDIA: '替换资源',
-};
 
 const statusLabels = {
   DRAFT: '草稿',
@@ -58,24 +65,6 @@ const statusLabels = {
   REJECTED: '已驳回',
   PUBLISHED: '已发布',
 };
-
-const matchSourceLabels = {
-  AUTO: '自动建议',
-  USER: '投稿者修正',
-  REVIEWER: '审核员修正',
-};
-
-const commonRoles = [
-  'vocal',
-  'character_vocal',
-  'voice_actor',
-  'vocal_synth',
-  'creator',
-  'arranger',
-  'composer',
-  'lyricist',
-  'circle',
-];
 
 interface TagChoice {
   tagId: string;
@@ -110,7 +99,6 @@ function ValidationPanel({ detail }: { detail: SubmissionDetailView }) {
     return (
       <Alert
         title="服务端校验通过"
-        description="当前草稿可以提交审核。提交后将锁定投稿者侧编辑。"
         showIcon
         type="success"
       />
@@ -134,6 +122,14 @@ function ValidationPanel({ detail }: { detail: SubmissionDetailView }) {
               <Typography.Text>未确认歌手：</Typography.Text>
               {validation.unmatchedArtistKeywords.map((keyword) => (
                 <Tag color="warning" key={keyword}>{keyword}</Tag>
+              ))}
+            </Space>
+          )}
+          {validation.pendingArtistNames.length > 0 && (
+            <Space size={[4, 4]} wrap>
+              <Typography.Text>待审核歌手：</Typography.Text>
+              {validation.pendingArtistNames.map((name) => (
+                <Tag color="gold" key={name}>{name}</Tag>
               ))}
             </Space>
           )}
@@ -176,9 +172,6 @@ function MatchPanel({ matches }: { matches: ArtistKeywordMatchView[] }) {
           );
         })}
       </Space>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
-        这些只是建议。你可以删除、换选歌手、调整角色和显示顺序；任何修改都会由服务端标记为 USER，且不会反写 artistLine。
-      </Typography.Paragraph>
     </ProCard>
   );
 }
@@ -188,7 +181,6 @@ export default function SubmissionEditorPage() {
   const { message, modal } = App.useApp();
   const formRef = useRef<ProFormInstance<SubmissionFormValues> | undefined>(undefined);
   const tagChoices = useRef(new Map<string, TagChoice>());
-  const artistNames = useRef(new Map<string, string>());
   const [detail, setDetail] = useState<SubmissionDetailView>();
   const [matches, setMatches] = useState<ArtistKeywordMatchView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -206,7 +198,6 @@ export default function SubmissionEditorPage() {
         });
       }
     });
-    next.artists.forEach((artist) => artistNames.current.set(artist.id, artist.name));
     setDetail(next);
     formRef.current?.setFieldsValue(valuesFromDetail(next));
   }, []);
@@ -313,14 +304,16 @@ export default function SubmissionEditorPage() {
 
   const editable = detail.submission.status === 'DRAFT';
   const initialArtistOptions = detail.artists.map((artist) => ({
-    label: artist.name,
+    label: artist.status === 'PENDING' ? `${artist.name}（待审核）` : artist.name,
+    name: artist.name,
+    status: artist.status,
     value: artist.id,
   }));
 
   return (
     <PageContainer
       title={detail.submission.title || '未命名投稿草稿'}
-      subTitle={`${typeLabels[detail.submission.type]} · ${statusLabels[detail.submission.status]}`}
+      subTitle={`${submissionTypeLabels[detail.submission.type]} · ${statusLabels[detail.submission.status]}`}
       extra={[
         <Button
           icon={<ArrowLeftOutlined />}
@@ -329,44 +322,64 @@ export default function SubmissionEditorPage() {
         >
           返回投稿列表
         </Button>,
+        detail.submission.status === 'REJECTED' ? (
+          <Button
+            icon={<EditOutlined />}
+            key="reopen"
+            loading={working}
+            type="primary"
+            onClick={() => void run(async () => {
+              applyDetail(await reopenSubmission(id));
+              message.success('已恢复为草稿，可以按审核反馈修改');
+            })}
+          >
+            按反馈修改
+          </Button>
+        ) : null,
+        detail.submission.status === 'PUBLISHED' && detail.submission.resultSongId ? (
+          <Button
+            icon={<EditOutlined />}
+            key="edit-song"
+            loading={working}
+            onClick={() => void run(async () => {
+              const next = await beginSongEdit(detail.submission.resultSongId!);
+              history.push(`/submissions/${next.submission.id}`);
+            })}
+          >
+            编辑歌曲
+          </Button>
+        ) : null,
       ]}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        <ValidationPanel detail={detail} />
+        {editable && <ValidationPanel detail={detail} />}
+        {detail.submission.status === 'REJECTED' && (
+          <Alert
+            type="warning"
+            showIcon
+            title="审核未通过，可在这份投稿上继续修改"
+            description={detail.submission.reviewerMessage || '审核员未填写反馈，请联系管理员确认原因。'}
+          />
+        )}
+        {(detail.submission.status === 'SUBMITTED'
+          || detail.submission.status === 'REVIEWING') && (
+          <Alert
+            type="info"
+            showIcon
+            title="正在等待审核，内容暂时锁定"
+          />
+        )}
         <MatchPanel matches={matches} />
         <ProForm<SubmissionFormValues>
           formRef={formRef}
           initialValues={valuesFromDetail(detail)}
-          layout="vertical"
+          labelCol={{ xs: { span: 24 }, sm: { span: 5 }, lg: { span: 4 } }}
+          layout="horizontal"
           readonly={!editable}
+          wrapperCol={{ xs: { span: 24 }, sm: { span: 19 }, lg: { span: 16 } }}
           submitter={{
             render: () => editable
               ? [
-                  <Button
-                    icon={<SaveOutlined />}
-                    key="save"
-                    loading={working}
-                    onClick={() => void run(async () => {
-                      await persist();
-                      message.success('草稿已保存');
-                    })}
-                  >
-                    保存草稿
-                  </Button>,
-                  <Button
-                    icon={<SyncOutlined />}
-                    key="match"
-                    loading={working}
-                    onClick={() => void run(async () => {
-                      await persist();
-                      const result = await matchSubmissionArtists(id);
-                      applyDetail(result.submission);
-                      setMatches(result.keywordMatches);
-                      message.success('自动建议已刷新，所有关联仍可手动修正');
-                    })}
-                  >
-                    保存并匹配歌手
-                  </Button>,
                   <Button
                     icon={<SendOutlined />}
                     key="submit"
@@ -395,135 +408,109 @@ export default function SubmissionEditorPage() {
                       message.success('投稿已提交审核');
                     })}
                   >
-                    提交审核
+                    立即投稿
+                  </Button>,
+                  <Button
+                    icon={<SaveOutlined />}
+                    key="save"
+                    loading={working}
+                    onClick={() => void run(async () => {
+                      await persist();
+                      message.success('草稿已保存');
+                    })}
+                  >
+                    存为草稿
                   </Button>,
                 ]
               : [],
           }}
         >
-          <ProCard title="基础元数据" variant="outlined">
+          <SubmissionResourcePanel
+            submissionId={id}
+            detail={detail}
+            editable={editable}
+            onChanged={async () => {
+              applyDetail(await getSubmission(id));
+            }}
+          />
+
+          <ProCard
+            title="歌曲信息"
+            variant="outlined"
+            style={{ marginTop: 16 }}
+          >
             <ProFormText
-              label="歌曲标题"
+              label="标题"
               name="title"
               rules={[{ required: true, max: 200 }]}
             />
             <ProFormText
-              label="外显歌手 artistLine"
+              label="歌手"
               name="artistLine"
               rules={[{ required: true, max: 500 }]}
-              extra="这是直接保存的纯文本。自动匹配只生成关联建议，永远不会覆盖这里。"
             />
-            <ProFormText
-              label="封面色"
-              name="coverColor"
-              placeholder="例如 45A3FF"
-              rules={[{
-                pattern: /^#?[0-9a-fA-F]{6}$/,
-                message: '请输入 6 位十六进制颜色',
-              }]}
-            />
-            <ProFormTextArea
-              label="给审核员的说明"
-              name="submitterMessage"
-              rules={[{ max: 2000 }]}
-            />
-          </ProCard>
-
-          <ProCard
-            title="关联歌手"
-            subTitle="顺序、角色、是否显示、主歌手都可人工修正"
-            variant="outlined"
-          >
-            <ProFormList
-              name="artists"
-              creatorButtonProps={{ creatorButtonText: '手动添加歌手关联' }}
-              copyIconProps={false}
-              creatorRecord={{ role: 'vocal', display: true, matchSource: 'USER' }}
-            >
-              <ProFormSelect
-                label="歌手"
-                name="artistId"
-                showSearch
-                debounceTime={300}
-                options={initialArtistOptions}
-                request={async ({ keyWords }) => {
-                  const artists = keyWords?.trim()
-                    ? await suggestArtists(keyWords, 20)
-                    : (await listArtists({ status: 'ACTIVE', page: 1, pageSize: 100 })).items;
-                  artists.forEach((artist) => artistNames.current.set(artist.id, artist.name));
-                  return artists.map((artist) => ({
-                    label: `${artist.name} · ${artist.type}`,
-                    value: artist.id,
-                  }));
-                }}
-                rules={[{ required: true, message: '请选择歌手' }]}
-              />
-              <ProFormSelect
-                label="角色"
-                name="role"
-                showSearch
-                options={commonRoles.map((role) => ({ label: role, value: role }))}
-                rules={[{ required: true }]}
-              />
-              <ProFormSwitch label="公开显示" name="display" />
-              <ProFormSelect
-                label="来源"
-                name="matchSource"
-                readonly
-                options={Object.entries(matchSourceLabels).map(([value, label]) => ({
-                  label,
-                  value,
-                }))}
-              />
-            </ProFormList>
-            <ProFormDependency name={['artists']}>
-              {({ artists }) => (
-                <ProFormSelect
-                  label="主歌手"
-                  name="primaryArtistId"
-                  allowClear
-                  options={(artists ?? [])
-                    .filter((artist: { artistId?: string }) => artist.artistId)
-                    .map((artist: { artistId: string }) => ({
-                      label: artistNames.current.get(artist.artistId) ?? `#${artist.artistId}`,
-                      value: artist.artistId,
-                    }))}
-                  extra="主歌手必须是上方已关联歌手之一。"
-                />
+            <ProFormText name="primaryArtistId" hidden />
+            <ProFormDependency name={['primaryArtistId']}>
+              {({ primaryArtistId }) => (
+                <Form.Item
+                  label="歌手关联"
+                  name="artists"
+                  extra={editable ? (
+                    <Button
+                      icon={<SyncOutlined />}
+                      loading={working}
+                      size="small"
+                      type="link"
+                      onClick={() => void run(async () => {
+                        await persist();
+                        const result = await matchSubmissionArtists(id);
+                        applyDetail(result.submission);
+                        setMatches(result.keywordMatches);
+                        message.success('已根据“歌手”文本刷新建议，关联仍可手动修正');
+                      })}
+                    >
+                      根据“歌手”自动匹配
+                    </Button>
+                  ) : undefined}
+                >
+                  <ArtistRelationTags
+                    initialOptions={initialArtistOptions}
+                    primaryArtistId={primaryArtistId}
+                    readonly={!editable}
+                    onPrimaryArtistChange={(artistId) =>
+                      formRef.current?.setFieldValue('primaryArtistId', artistId)}
+                  />
+                </Form.Item>
               )}
             </ProFormDependency>
-          </ProCard>
-
-          <ProCard title="分类、标签与检索提示" variant="outlined">
-            <ProFormSelect
-              label="歌曲分类"
-              name="categoryIds"
-              mode="multiple"
-              request={async () => {
-                const response = await listCategories({
-                  type: 'song',
-                  page: 1,
-                  pageSize: 100,
-                });
-                return response.items
-                  .filter((category) => category.status === 'ACTIVE')
-                  .map((category) => ({ label: category.name, value: category.id }));
-              }}
-            />
-            <ProFormSelect
+            {editable ? (
+              <ProFormSelect
               label={`标签（最多 ${MAX_SUBMISSION_TAGS} 个）`}
               name="tagValues"
               mode="tags"
+              fieldProps={{
+                maxCount: MAX_SUBMISSION_TAGS,
+                labelRender: ({ value, label }) => {
+                  const tag = detail.tags.find((item) => tagValue(item.id) === String(value));
+                  return tag
+                    ? tag.status === 'PENDING' ? `${tag.name}（待审核）` : tag.name
+                    : label;
+                },
+              }}
               debounceTime={300}
               options={detail.tags.map((tag) => ({
                 label: tag.status === 'PENDING' ? `${tag.name}（待审核）` : tag.name,
                 value: tagValue(tag.id),
               }))}
               request={async ({ keyWords }) => {
+                const selected = detail.tags.map((tag) => ({
+                  label: tag.status === 'PENDING' ? `${tag.name}（待审核）` : tag.name,
+                  value: tagValue(tag.id),
+                }));
                 const tags = keyWords?.trim()
                   ? await suggestTags(keyWords, 20)
                   : (await listTags({ status: 'ACTIVE', page: 1, pageSize: 50 })).items;
-                return tags
+                const available = tags
                   .filter((tag) => tag.status === 'ACTIVE' || tag.status === 'PENDING')
                   .map((tag) => {
                     const value = tagValue(tag.id);
@@ -540,32 +527,91 @@ export default function SubmissionEditorPage() {
                       value,
                     };
                   });
+                return [...selected, ...available.filter((tag) =>
+                  !selected.some((item) => item.value === tag.value))];
               }}
-              fieldProps={{ maxCount: MAX_SUBMISSION_TAGS }}
               rules={[{
                 type: 'array',
                 max: MAX_SUBMISSION_TAGS,
                 message: `最多选择 ${MAX_SUBMISSION_TAGS} 个标签`,
               }]}
-              extra="输入后按 Enter：精确匹配已有名称/别名，否则创建待审核标签。"
-            />
-            <ProFormSelect
-              label="搜索提示"
-              name="searchHints"
-              mode="tags"
-              options={[]}
-              extra="输入一个提示后按 Enter；重复项会在保存时去除。"
+              />
+            ) : (
+              <Form.Item label={`标签（最多 ${MAX_SUBMISSION_TAGS} 个）`}>
+                <Space size={[6, 6]} wrap>
+                  {detail.tags.length > 0
+                    ? detail.tags.map((tag) => (
+                        <Tag color={tag.status === 'PENDING' ? 'gold' : undefined} key={tag.id}>
+                          {tag.name}{tag.status === 'PENDING' ? '（待审核）' : ''}
+                        </Tag>
+                      ))
+                    : <Typography.Text type="secondary">尚未添加标签</Typography.Text>}
+                </Space>
+              </Form.Item>
+            )}
+            <Collapse
+              ghost
+              items={[{
+                key: 'more',
+                label: '更多信息',
+                forceRender: true,
+                children: (
+                  <>
+                    <ProFormSelect
+                      label="歌曲分类"
+                      name="categoryIds"
+                      mode="multiple"
+                      fieldProps={{
+                        labelRender: ({ value, label }) =>
+                          detail.categories.find((category) => category.id === String(value))?.name
+                          ?? label,
+                      }}
+                      options={detail.categories.map((category) => ({
+                        label: category.name,
+                        value: category.id,
+                      }))}
+                      request={async () => {
+                        const response = await listCategories({
+                          type: 'song',
+                          page: 1,
+                          pageSize: 100,
+                        });
+                        const available = response.items
+                          .filter((category) => category.status === 'ACTIVE')
+                          .map((category) => ({ label: category.name, value: category.id }));
+                        const selected = detail.categories.map((category) => ({
+                          label: category.name,
+                          value: category.id,
+                        }));
+                        return [...selected, ...available.filter((category) =>
+                          !selected.some((item) => item.value === category.value))];
+                      }}
+                    />
+                    <ProFormSelect
+                      label="搜索提示"
+                      name="searchHints"
+                      mode="tags"
+                      options={[]}
+                    />
+                    <ProFormText
+                      label="封面色"
+                      name="coverColor"
+                      placeholder="例如 45A3FF"
+                      rules={[{
+                        pattern: /^#?[0-9a-fA-F]{6}$/,
+                        message: '请输入 6 位十六进制颜色',
+                      }]}
+                    />
+                    <ProFormTextArea
+                      label="备注"
+                      name="submitterMessage"
+                      rules={[{ max: 2000 }]}
+                    />
+                  </>
+                ),
+              }]}
             />
           </ProCard>
-
-          <SubmissionResourcePanel
-            submissionId={id}
-            detail={detail}
-            editable={editable}
-            onChanged={async () => {
-              applyDetail(await getSubmission(id));
-            }}
-          />
         </ProForm>
       </Space>
     </PageContainer>
