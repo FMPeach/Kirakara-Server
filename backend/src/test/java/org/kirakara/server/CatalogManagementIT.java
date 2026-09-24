@@ -2,6 +2,7 @@ package org.kirakara.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -298,6 +299,12 @@ class CatalogManagementIT {
                 admin,
                 adminCsrf);
 
+        mockMvc.perform(get("/api/manage/tags")
+                        .cookie(admin.sessionCookie())
+                        .param("status", "ACTIVE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+
         LoginSession submitter = login("submitter");
         Cookie submitterCsrf = csrf(submitter.sessionCookie());
         TagMutationRequest pending = new TagMutationRequest(
@@ -380,6 +387,64 @@ class CatalogManagementIT {
                 .andExpect(jsonPath("$[0].name").value("Vocaloid"))
                 .andExpect(jsonPath("$[0].matchType").value("ALIAS_EXACT"));
 
+        mockMvc.perform(get("/api/manage/tags/{id}/delete-preview", targetId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mergedSourceCount").value(1));
+        mockMvc.perform(delete("/api/manage/tags/{id}", targetId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("tag_delete_merge_target"));
+
+        String deletedId = tagId(
+                new TagMutationRequest("临时标签", TagStatus.ACTIVE, List.of()),
+                admin,
+                adminCsrf);
+        linkTag(songOne, deletedId, 1);
+        long adminId = jdbcClient.sql(
+                        "SELECT id FROM app_users WHERE username = 'admin'")
+                .query(Long.class)
+                .single();
+        long submissionId = jdbcClient.sql("""
+                INSERT INTO submissions (submitter_id, type, title, artist_line)
+                VALUES (:submitterId, 'NEW_SONG', '临时投稿', '')
+                RETURNING id
+                """)
+                .param("submitterId", adminId)
+                .query(Long.class)
+                .single();
+        jdbcClient.sql("""
+                INSERT INTO submission_tags (
+                    submission_id, tag_id, submitted_text, resolution, sort_order
+                ) VALUES (:submissionId, :tagId, '临时标签', 'MATCHED', 0)
+                """)
+                .param("submissionId", submissionId)
+                .param("tagId", Long.parseLong(deletedId))
+                .update();
+
+        mockMvc.perform(get("/api/manage/tags/{id}/delete-preview", deletedId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.songCount").value(1))
+                .andExpect(jsonPath("$.submissionCount").value(1))
+                .andExpect(jsonPath("$.mergedSourceCount").value(0));
+        mockMvc.perform(delete("/api/manage/tags/{id}", deletedId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isNoContent());
+        assertThat(jdbcClient.sql("SELECT count(*) FROM tags WHERE id = :id")
+                        .param("id", Long.parseLong(deletedId))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql(
+                        "SELECT count(*) FROM submission_tags WHERE tag_id = :id")
+                        .param("id", Long.parseLong(deletedId))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+
         mockMvc.perform(get("/api/manage/audit-logs")
                         .cookie(submitter.sessionCookie()))
                 .andExpect(status().isForbidden());
@@ -389,9 +454,10 @@ class CatalogManagementIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].entityId").value(sourceId));
-        assertThat(auditActionCount("TAG_CREATED")).isEqualTo(3);
+        assertThat(auditActionCount("TAG_CREATED")).isEqualTo(4);
         assertThat(auditActionCount("TAG_UPDATED")).isEqualTo(1);
         assertThat(auditActionCount("TAG_MERGED")).isEqualTo(1);
+        assertThat(auditActionCount("TAG_DELETED")).isEqualTo(1);
         assertThat(catalogDirtyAt()).isNotNull();
     }
 

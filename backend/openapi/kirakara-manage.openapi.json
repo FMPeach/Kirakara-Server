@@ -1544,6 +1544,34 @@
           }
         ]
       },
+      "delete": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "解绑歌曲和投稿后删除标签",
+        "operationId": "deleteTag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "tag-controller"
@@ -1945,6 +1973,43 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/TagMergePreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
+    "/api/manage/tags/{id}/delete-preview": {
+      "get": {
+        "tags": [
+          "tag-controller"
+        ],
+        "summary": "预览删除标签时解除的关联",
+        "operationId": "previewTagDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDeletePreview"
                 }
               }
             }
@@ -4283,6 +4348,26 @@
             "format": "int64"
           },
           "movedSongCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TagDeletePreview": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "$ref": "#/components/schemas/TagView"
+          },
+          "songCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "submissionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mergedSourceCount": {
             "type": "integer",
             "format": "int64"
           }

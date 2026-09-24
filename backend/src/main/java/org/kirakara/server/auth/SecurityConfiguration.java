@@ -113,7 +113,8 @@ public class SecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/manage/audit-logs/**",
-                                "/api/manage/tags/*/merge-preview")
+                                "/api/manage/tags/*/merge-preview",
+                                "/api/manage/tags/*/delete-preview")
                                 .hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.GET,

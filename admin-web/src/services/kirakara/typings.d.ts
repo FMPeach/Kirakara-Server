@@ -204,6 +204,10 @@ declare namespace API {
     id: string;
   };
 
+  type deleteTagParams = {
+    id: string;
+  };
+
   type FieldViolation = {
     field?: string;
     message?: string;
@@ -413,6 +417,10 @@ declare namespace API {
     originalFilename: string;
     mimeType: string;
     size: number;
+  };
+
+  type previewTagDeleteParams = {
+    id: string;
   };
 
   type previewTagMergeParams = {
@@ -725,6 +733,13 @@ declare namespace API {
   type TagAliasView = {
     id?: string;
     alias?: string;
+  };
+
+  type TagDeletePreview = {
+    tag?: TagView;
+    songCount?: number;
+    submissionCount?: number;
+    mergedSourceCount?: number;
   };
 
   type TagDetail = {

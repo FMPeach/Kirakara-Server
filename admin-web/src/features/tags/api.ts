@@ -4,9 +4,11 @@ import {
 } from '@/features/auth/api';
 import {
   createTag as createTagRequest,
+  deleteTag as deleteTagRequest,
   getTag as getTagRequest,
   listTags as listTagsRequest,
   mergeTag as mergeTagRequest,
+  previewTagDelete as previewTagDeleteRequest,
   previewTagMerge as previewTagMergeRequest,
   suggestTags as suggestTagsRequest,
   updateTag as updateTagRequest,
@@ -55,6 +57,13 @@ export interface TagMergePreviewView {
   targetSongCount: number;
   overlappingSongCount: number;
   movedSongCount: number;
+}
+
+export interface TagDeletePreviewView {
+  tag: TagView;
+  songCount: number;
+  submissionCount: number;
+  mergedSourceCount: number;
 }
 
 function tagStatus(value?: string): TagStatus {
@@ -180,6 +189,26 @@ export async function mergeTag(
 ): Promise<TagDetailView> {
   await ensureCsrfCookie();
   return toDetail(await mergeTagRequest({ id: sourceId }, { targetId }));
+}
+
+export async function previewTagDelete(
+  id: string,
+): Promise<TagDeletePreviewView> {
+  const response = await previewTagDeleteRequest({ id });
+  if (!response.tag) {
+    throw new Error('标签删除预览缺少主体');
+  }
+  return {
+    tag: toTag(response.tag),
+    songCount: response.songCount ?? 0,
+    submissionCount: response.submissionCount ?? 0,
+    mergedSourceCount: response.mergedSourceCount ?? 0,
+  };
+}
+
+export async function deleteTag(id: string): Promise<void> {
+  await ensureCsrfCookie();
+  await deleteTagRequest({ id });
 }
 
 function detailAsSuggestion(detail: TagDetailView): TagSuggestionView {

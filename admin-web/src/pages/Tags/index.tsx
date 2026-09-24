@@ -1,4 +1,4 @@
-import { MergeOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, MergeOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   ModalForm,
@@ -13,9 +13,11 @@ import { App, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import { useRef } from 'react';
 import {
   createTag,
+  deleteTag,
   getTag,
   listTags,
   mergeTag,
+  previewTagDelete,
   previewTagMerge,
   suggestTags,
   type TagMutationInput,
@@ -198,6 +200,61 @@ function MergeTagModal({ source, reload }: { source: TagView; reload: () => void
   );
 }
 
+function DeleteTagButton({ tag, reload }: { tag: TagView; reload: () => void }) {
+  const { message, modal } = App.useApp();
+
+  const previewAndConfirm = async () => {
+    try {
+      const preview = await previewTagDelete(tag.id);
+      if (preview.mergedSourceCount > 0) {
+        modal.warning({
+          title: `不能删除“${preview.tag.name}”`,
+          content: `仍有 ${preview.mergedSourceCount} 个已合并标签指向它，请先处理这些标签。`,
+          okText: '知道了',
+        });
+        return;
+      }
+      modal.confirm({
+        title: `删除“${preview.tag.name}”？`,
+        icon: <DeleteOutlined />,
+        width: 520,
+        content: (
+          <Descriptions
+            bordered
+            column={1}
+            items={[
+              { key: 'songs', label: '解除歌曲关联', children: preview.songCount },
+              { key: 'submissions', label: '解除投稿关联', children: preview.submissionCount },
+            ]}
+            size="small"
+          />
+        ),
+        okText: '解绑并删除',
+        okButtonProps: { danger: true },
+        cancelText: '取消',
+        onOk: async () => {
+          await deleteTag(tag.id);
+          reload();
+          message.success('标签已删除');
+        },
+      });
+    } catch {
+      message.error('无法读取删除影响，请刷新后重试');
+    }
+  };
+
+  return (
+    <Button
+      danger
+      icon={<DeleteOutlined />}
+      type="link"
+      onClick={() => void previewAndConfirm()}
+    >
+      删除
+    </Button>
+  );
+}
+
 export default function TagsPage() {
   const actionRef = useRef<ActionType | undefined>(undefined);
   const reload = () => void actionRef.current?.reload();
@@ -243,13 +300,14 @@ export default function TagsPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: 150,
+      width: 220,
       render: (_, tag) =>
         tag.status === 'MERGED'
-          ? []
+          ? [<DeleteTagButton key="delete" reload={reload} tag={tag} />]
           : [
               <TagEditor key="edit" reload={reload} tag={tag} />,
               <MergeTagModal key="merge" reload={reload} source={tag} />,
+              <DeleteTagButton key="delete" reload={reload} tag={tag} />,
             ],
     },
   ];

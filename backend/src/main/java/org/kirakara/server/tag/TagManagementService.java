@@ -132,6 +132,42 @@ public class TagManagementService {
         return repository.findDetailById(targetId).orElseThrow();
     }
 
+    @Transactional(readOnly = true)
+    public TagDeletePreview deletePreview(String publicId) {
+        long id = PublicId.parse(publicId);
+        TagDeletePreview preview = repository.deletePreview(id);
+        if (preview == null) {
+            throw notFound("标签不存在");
+        }
+        return preview;
+    }
+
+    @Transactional
+    public void delete(String publicId, AuthenticatedUser actor) {
+        long id = PublicId.parse(publicId);
+        repository.lockIds(Set.of(id));
+        TagDeletePreview preview = repository.deletePreview(id);
+        if (preview == null) {
+            throw notFound("标签不存在");
+        }
+        if (preview.mergedSourceCount() > 0) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "tag_delete_merge_target",
+                    "仍有已合并标签指向该标签，不能删除");
+        }
+        repository.deleteLinksAndTag(id);
+        catalogStateRepository.markDirty();
+        auditLogService.record(
+                actor,
+                "TAG_DELETED",
+                "tag",
+                id,
+                "删除标签“" + preview.tag().name() + "”，解绑 "
+                        + preview.songCount() + " 首歌曲和 "
+                        + preview.submissionCount() + " 份投稿");
+    }
+
     private PreparedTag prepare(TagMutationRequest request, Long excludedId) {
         if (request.status() == TagStatus.MERGED) {
             throw new ApiException(

@@ -50,6 +50,20 @@ export async function getTag(
   });
 }
 
+/** 解绑歌曲和投稿后删除标签 DELETE /api/manage/tags/${param0} */
+export async function deleteTag(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.deleteTagParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<any>(`/api/manage/tags/${param0}`, {
+    method: "DELETE",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
 /** 更新、批准或停用标签 PATCH /api/manage/tags/${param0} */
 export async function updateTag(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
@@ -67,6 +81,23 @@ export async function updateTag(
     data: body,
     ...(options || {}),
   });
+}
+
+/** 预览删除标签时解除的关联 GET /api/manage/tags/${param0}/delete-preview */
+export async function previewTagDelete(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.previewTagDeleteParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.TagDeletePreview>(
+    `/api/manage/tags/${param0}/delete-preview`,
+    {
+      method: "GET",
+      params: { ...queryParams },
+      ...(options || {}),
+    }
+  );
 }
 
 /** 将标签及歌曲关联合并到启用标签 POST /api/manage/tags/${param0}/merge */

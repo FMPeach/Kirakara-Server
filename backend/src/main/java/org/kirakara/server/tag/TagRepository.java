@@ -41,7 +41,7 @@ public class TagRepository {
                     """);
         }
         if (filteringStatus) {
-            where.append(" AND t.status = :status");
+            where.append(" AND t.status = :status\n");
         }
 
         JdbcClient.StatementSpec count = jdbcClient.sql("SELECT count(*) FROM tags t" + where);
@@ -319,6 +319,25 @@ public class TagRepository {
                 sourceSongs - overlap);
     }
 
+    public TagDeletePreview deletePreview(long tagId) {
+        Optional<TagView> tag = findById(tagId);
+        if (tag.isEmpty()) {
+            return null;
+        }
+        long submissionCount = jdbcClient.sql(
+                        "SELECT count(*) FROM submission_tags WHERE tag_id = :tagId")
+                .param("tagId", tagId)
+                .query(Long.class)
+                .single();
+        long mergedSourceCount = jdbcClient.sql(
+                        "SELECT count(*) FROM tags WHERE merged_into_id = :tagId")
+                .param("tagId", tagId)
+                .query(Long.class)
+                .single();
+        return new TagDeletePreview(
+                tag.get(), usageCount(tagId), submissionCount, mergedSourceCount);
+    }
+
     public void mergeSongLinks(long sourceId, long targetId) {
         jdbcClient.sql("""
                 DELETE FROM song_tags source
@@ -350,6 +369,18 @@ public class TagRepository {
                 """)
                 .param("sourceId", sourceId)
                 .param("targetId", targetId)
+                .update();
+    }
+
+    public void deleteLinksAndTag(long tagId) {
+        jdbcClient.sql("DELETE FROM song_tags WHERE tag_id = :tagId")
+                .param("tagId", tagId)
+                .update();
+        jdbcClient.sql("DELETE FROM submission_tags WHERE tag_id = :tagId")
+                .param("tagId", tagId)
+                .update();
+        jdbcClient.sql("DELETE FROM tags WHERE id = :tagId")
+                .param("tagId", tagId)
                 .update();
     }
 
