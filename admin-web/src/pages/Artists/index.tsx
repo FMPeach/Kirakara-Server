@@ -11,7 +11,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@umijs/max';
+import { history, Link } from '@umijs/max';
 import { App, Button, Drawer, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import {
@@ -29,6 +29,7 @@ import {
 } from '@/features/artists/api';
 import { artistTypeLabels, artistTypeOptions } from '@/features/artists/options';
 import { listCategories } from '@/features/categories/api';
+import { beginSongEdit } from '@/features/submissions/api';
 
 const statusOptions = [
   { label: '启用', value: 'ACTIVE' },
@@ -173,10 +174,14 @@ function EditArtistModal({
 
 function ArtistReferencesDrawer({
   artist,
+  openingSongId,
   onClose,
+  onOpenSong,
 }: {
   artist?: ArtistView;
+  openingSongId?: string;
   onClose: () => void;
+  onOpenSong: (songId: string) => void;
 }) {
   const columns: ProColumns<ArtistSongReferenceView>[] = [
     {
@@ -184,7 +189,14 @@ function ArtistReferencesDrawer({
       dataIndex: 'title',
       render: (_, song) => (
         <Space direction="vertical" size={0}>
-          <Typography.Text strong>{song.title}</Typography.Text>
+          <Button
+            loading={openingSongId === song.id}
+            style={{ height: 'auto', padding: 0 }}
+            type="link"
+            onClick={() => onOpenSong(song.id)}
+          >
+            {song.title}
+          </Button>
           <Typography.Text type="secondary">{song.artistLine || '—'}</Typography.Text>
         </Space>
       ),
@@ -242,6 +254,7 @@ export default function ArtistsPage() {
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [referenceArtist, setReferenceArtist] = useState<ArtistView>();
   const [deletingArtistId, setDeletingArtistId] = useState<string>();
+  const [openingSongId, setOpeningSongId] = useState<string>();
   const categoriesQuery = useQuery({
     queryKey: ['categories', 'artist-options'],
     queryFn: () =>
@@ -254,6 +267,18 @@ export default function ArtistsPage() {
     categoryOptions.map((option) => [option.value, option.label]),
   );
   const reload = () => void actionRef.current?.reload();
+
+  const openSongEdit = async (songId: string) => {
+    setOpeningSongId(songId);
+    try {
+      const detail = await beginSongEdit(songId);
+      history.push(`/submissions/${detail.submission.id}`);
+    } catch {
+      message.error('无法打开歌曲编辑，请重试');
+    } finally {
+      setOpeningSongId(undefined);
+    }
+  };
 
   const tryDeleteArtist = async (artist: ArtistView) => {
     setDeletingArtistId(artist.id);
@@ -397,7 +422,9 @@ export default function ArtistsPage() {
       />
       <ArtistReferencesDrawer
         artist={referenceArtist}
+        openingSongId={openingSongId}
         onClose={() => setReferenceArtist(undefined)}
+        onOpenSong={(songId) => void openSongEdit(songId)}
       />
     </PageContainer>
   );
