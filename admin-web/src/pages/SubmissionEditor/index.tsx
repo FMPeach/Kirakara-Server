@@ -30,11 +30,7 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listCategories } from '@/features/categories/api';
-import {
-  resolveTagEntry,
-  listTags,
-  suggestTags,
-} from '@/features/tags/api';
+import { resolveTagEntry } from '@/features/tags/api';
 import {
   beginSongEdit,
   getSubmission,
@@ -56,6 +52,9 @@ import {
 } from '@/features/submissions/form-model';
 import ArtistRelationTags from '@/components/ArtistRelationTags';
 import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
+import SubmissionTagInputField, {
+  type SubmissionTagChoice,
+} from '@/components/SubmissionTagInput';
 
 const statusLabels = {
   DRAFT: '草稿',
@@ -65,13 +64,6 @@ const statusLabels = {
   REJECTED: '已驳回',
   PUBLISHED: '已发布',
 };
-
-interface TagChoice {
-  tagId: string;
-  name: string;
-  status: 'ACTIVE' | 'PENDING';
-  submittedText: string;
-}
 
 function valuesFromDetail(detail: SubmissionDetailView): SubmissionFormValues {
   return {
@@ -180,7 +172,7 @@ export default function SubmissionEditorPage() {
   const { id } = useParams<{ id: string }>();
   const { message, modal } = App.useApp();
   const formRef = useRef<ProFormInstance<SubmissionFormValues> | undefined>(undefined);
-  const tagChoices = useRef(new Map<string, TagChoice>());
+  const tagChoices = useRef(new Map<string, SubmissionTagChoice>());
   const [detail, setDetail] = useState<SubmissionDetailView>();
   const [matches, setMatches] = useState<ArtistKeywordMatchView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -243,7 +235,7 @@ export default function SubmissionEditorPage() {
       };
     }
     const resolved = await resolveTagEntry(value);
-    const choice: TagChoice = {
+    const choice: SubmissionTagChoice = {
       tagId: resolved.tag.id,
       name: resolved.tag.name,
       status: resolved.tag.status,
@@ -484,58 +476,30 @@ export default function SubmissionEditorPage() {
               )}
             </ProFormDependency>
             {editable ? (
-              <ProFormSelect
-              label={`标签（最多 ${MAX_SUBMISSION_TAGS} 个）`}
-              name="tagValues"
-              mode="tags"
-              fieldProps={{
-                maxCount: MAX_SUBMISSION_TAGS,
-                labelRender: ({ value, label }) => {
-                  const tag = detail.tags.find((item) => tagValue(item.id) === String(value));
-                  return tag
-                    ? tag.status === 'PENDING' ? `${tag.name}（待审核）` : tag.name
-                    : label;
-                },
-              }}
-              debounceTime={300}
-              options={detail.tags.map((tag) => ({
-                label: tag.status === 'PENDING' ? `${tag.name}（待审核）` : tag.name,
-                value: tagValue(tag.id),
-              }))}
-              request={async ({ keyWords }) => {
-                const selected = detail.tags.map((tag) => ({
-                  label: tag.status === 'PENDING' ? `${tag.name}（待审核）` : tag.name,
-                  value: tagValue(tag.id),
-                }));
-                const tags = keyWords?.trim()
-                  ? await suggestTags(keyWords, 20)
-                  : (await listTags({ status: 'ACTIVE', page: 1, pageSize: 50 })).items;
-                const available = tags
-                  .filter((tag) => tag.status === 'ACTIVE' || tag.status === 'PENDING')
-                  .map((tag) => {
-                    const value = tagValue(tag.id);
-                    tagChoices.current.set(value, {
+              <Form.Item
+                label={`标签（最多 ${MAX_SUBMISSION_TAGS} 个）`}
+                name="tagValues"
+                rules={[{
+                  type: 'array',
+                  max: MAX_SUBMISSION_TAGS,
+                  message: `最多选择 ${MAX_SUBMISSION_TAGS} 个标签`,
+                }]}
+              >
+                <SubmissionTagInputField
+                  initialChoices={detail.tags
+                    .filter((tag) => tag.status === 'ACTIVE' || tag.status === 'PENDING')
+                    .map((tag) => ({
                       tagId: tag.id,
                       name: tag.name,
-                      status: tag.status === 'PENDING' ? 'PENDING' : 'ACTIVE',
-                      submittedText: tag.name,
-                    });
-                    return {
-                      label: tag.status === 'PENDING'
-                        ? `${tag.name}（待审核）`
-                        : tag.name,
-                      value,
-                    };
-                  });
-                return [...selected, ...available.filter((tag) =>
-                  !selected.some((item) => item.value === tag.value))];
-              }}
-              rules={[{
-                type: 'array',
-                max: MAX_SUBMISSION_TAGS,
-                message: `最多选择 ${MAX_SUBMISSION_TAGS} 个标签`,
-              }]}
-              />
+                      status: tag.status as 'ACTIVE' | 'PENDING',
+                      submittedText: tag.submittedText,
+                    }))}
+                  maxCount={MAX_SUBMISSION_TAGS}
+                  onChoice={(choice) => {
+                    tagChoices.current.set(tagValue(choice.tagId), choice);
+                  }}
+                />
+              </Form.Item>
             ) : (
               <Form.Item label={`标签（最多 ${MAX_SUBMISSION_TAGS} 个）`}>
                 <Space size={[6, 6]} wrap>
