@@ -367,4 +367,125 @@ public class ArtistRepository {
                     .update();
         }
     }
+
+    public long countSongReferences(long artistId) {
+        return jdbcClient.sql("""
+                SELECT count(*)
+                FROM songs song
+                LEFT JOIN song_deletion_requests deletion
+                  ON deletion.song_id = song.id
+                WHERE (
+                    song.status <> 'DELETED'
+                    OR COALESCE(deletion.state, 'PURGED') <> 'PURGED'
+                )
+                  AND (
+                      song.primary_artist_id = :artistId
+                      OR EXISTS (
+                          SELECT 1 FROM song_artists relation
+                          WHERE relation.song_id = song.id
+                            AND relation.artist_id = :artistId
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM song_credits credit
+                          WHERE credit.song_id = song.id
+                            AND credit.entity_id = :artistId
+                      )
+                  )
+                """)
+                .param("artistId", artistId)
+                .query(Long.class)
+                .single();
+    }
+
+    public PageResponse<ArtistSongReference> findSongReferences(
+            long artistId, int page, int pageSize) {
+        String where = """
+                FROM songs song
+                LEFT JOIN song_deletion_requests deletion
+                  ON deletion.song_id = song.id
+                WHERE (
+                    song.status <> 'DELETED'
+                    OR COALESCE(deletion.state, 'PURGED') <> 'PURGED'
+                )
+                  AND (
+                      song.primary_artist_id = :artistId
+                      OR EXISTS (
+                          SELECT 1 FROM song_artists relation
+                          WHERE relation.song_id = song.id
+                            AND relation.artist_id = :artistId
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM song_credits credit
+                          WHERE credit.song_id = song.id
+                            AND credit.entity_id = :artistId
+                      )
+                  )
+                """;
+        long total = jdbcClient.sql("SELECT count(*) " + where)
+                .param("artistId", artistId)
+                .query(Long.class)
+                .single();
+        List<ArtistSongReference> items = jdbcClient.sql("""
+                SELECT song.id, song.title, song.artist_line, song.status,
+                       song.primary_artist_id = :artistId AS primary_artist,
+                       EXISTS (
+                           SELECT 1 FROM song_artists relation
+                           WHERE relation.song_id = song.id
+                             AND relation.artist_id = :artistId
+                       ) AS related_artist,
+                       EXISTS (
+                           SELECT 1 FROM song_credits credit
+                           WHERE credit.song_id = song.id
+                             AND credit.entity_id = :artistId
+                       ) AS credited
+                """ + where + """
+                ORDER BY song.id
+                LIMIT :limit OFFSET :offset
+                """)
+                .param("artistId", artistId)
+                .param("limit", pageSize)
+                .param("offset", (long) (page - 1) * pageSize)
+                .query((resultSet, rowNumber) -> new ArtistSongReference(
+                        Long.toString(resultSet.getLong("id")),
+                        resultSet.getString("title"),
+                        resultSet.getString("artist_line"),
+                        resultSet.getString("status"),
+                        resultSet.getBoolean("primary_artist"),
+                        resultSet.getBoolean("related_artist"),
+                        resultSet.getBoolean("credited")))
+                .list();
+        return new PageResponse<>(items, page, pageSize, total);
+    }
+
+    public void deleteAndDetachHistory(long artistId) {
+        jdbcClient.sql("""
+                UPDATE songs
+                SET primary_artist_id = NULL, updated_at = CURRENT_TIMESTAMP
+                WHERE primary_artist_id = :artistId
+                """)
+                .param("artistId", artistId)
+                .update();
+        jdbcClient.sql("DELETE FROM song_artists WHERE artist_id = :artistId")
+                .param("artistId", artistId)
+                .update();
+        jdbcClient.sql("UPDATE song_credits SET entity_id = NULL WHERE entity_id = :artistId")
+                .param("artistId", artistId)
+                .update();
+        jdbcClient.sql("""
+                UPDATE submissions
+                SET primary_artist_id = NULL, updated_at = CURRENT_TIMESTAMP
+                WHERE primary_artist_id = :artistId
+                """)
+                .param("artistId", artistId)
+                .update();
+        jdbcClient.sql("DELETE FROM submission_artists WHERE artist_id = :artistId")
+                .param("artistId", artistId)
+                .update();
+        jdbcClient.sql("DELETE FROM artist_review_requests WHERE artist_id = :artistId")
+                .param("artistId", artistId)
+                .update();
+        jdbcClient.sql("DELETE FROM artists WHERE id = :artistId")
+                .param("artistId", artistId)
+                .update();
+    }
 }

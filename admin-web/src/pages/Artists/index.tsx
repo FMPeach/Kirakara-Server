@@ -1,4 +1,4 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   ModalForm,
@@ -12,13 +12,17 @@ import {
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@umijs/max';
-import { App, Button, Space, Tag, Typography } from 'antd';
-import { useRef } from 'react';
+import { App, Button, Drawer, Space, Tag, Typography } from 'antd';
+import { useRef, useState } from 'react';
 import {
   createArtist,
+  deleteArtist,
   getArtist,
+  getArtistDeletePreview,
   listArtists,
+  listArtistSongReferences,
   type ArtistMutationInput,
+  type ArtistSongReferenceView,
   type ArtistStatus,
   type ArtistView,
   updateArtist,
@@ -167,8 +171,77 @@ function EditArtistModal({
   );
 }
 
+function ArtistReferencesDrawer({
+  artist,
+  onClose,
+}: {
+  artist?: ArtistView;
+  onClose: () => void;
+}) {
+  const columns: ProColumns<ArtistSongReferenceView>[] = [
+    {
+      title: '歌曲',
+      dataIndex: 'title',
+      render: (_, song) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text strong>{song.title}</Typography.Text>
+          <Typography.Text type="secondary">{song.artistLine || '—'}</Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 110,
+    },
+    {
+      title: '关联位置',
+      search: false,
+      width: 260,
+      render: (_, song) => (
+        <Space size={[4, 4]} wrap>
+          {song.primaryArtist && <Tag color="blue">主歌手</Tag>}
+          {song.relatedArtist && <Tag color="purple">歌手关联</Tag>}
+          {song.credited && <Tag color="cyan">制作人员</Tag>}
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <Drawer
+      destroyOnHidden
+      open={Boolean(artist)}
+      onClose={onClose}
+      title={artist ? `${artist.name} · 绑定歌曲` : '绑定歌曲'}
+      width="min(820px, 92vw)"
+    >
+      {artist && (
+        <ProTable<ArtistSongReferenceView>
+          columns={columns}
+          rowKey="id"
+          search={false}
+          options={false}
+          request={async (params) => {
+            const response = await listArtistSongReferences(
+              artist.id,
+              params.current ?? 1,
+              params.pageSize ?? 20,
+            );
+            return { data: response.items, total: response.total, success: true };
+          }}
+          pagination={{ defaultPageSize: 20, showSizeChanger: true }}
+        />
+      )}
+    </Drawer>
+  );
+}
+
 export default function ArtistsPage() {
+  const { message, modal } = App.useApp();
   const actionRef = useRef<ActionType | undefined>(undefined);
+  const [referenceArtist, setReferenceArtist] = useState<ArtistView>();
+  const [deletingArtistId, setDeletingArtistId] = useState<string>();
   const categoriesQuery = useQuery({
     queryKey: ['categories', 'artist-options'],
     queryFn: () =>
@@ -181,6 +254,38 @@ export default function ArtistsPage() {
     categoryOptions.map((option) => [option.value, option.label]),
   );
   const reload = () => void actionRef.current?.reload();
+
+  const tryDeleteArtist = async (artist: ArtistView) => {
+    setDeletingArtistId(artist.id);
+    try {
+      const preview = await getArtistDeletePreview(artist.id);
+      if (!preview.deletable) {
+        modal.confirm({
+          title: `暂时不能删除“${artist.name}”`,
+          content: `当前还有 ${preview.songCount} 首歌曲绑定了这个歌手，请先解除关联。`,
+          okText: '查看详情',
+          cancelText: '关闭',
+          onOk: () => setReferenceArtist(artist),
+        });
+        return;
+      }
+      modal.confirm({
+        title: `删除“${artist.name}”？`,
+        content: '歌手没有歌曲引用。删除时会解除投稿历史中的结构化关联，但不会改写歌曲或投稿的外显歌手文本。',
+        okText: '确认删除',
+        okButtonProps: { danger: true },
+        onOk: async () => {
+          await deleteArtist(artist.id);
+          reload();
+          message.success('歌手已删除');
+        },
+      });
+    } catch {
+      message.error('无法检查歌手引用，请刷新后重试');
+    } finally {
+      setDeletingArtistId(undefined);
+    }
+  };
 
   const columns: ProColumns<ArtistView>[] = [
     {
@@ -229,9 +334,21 @@ export default function ArtistsPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: 90,
+      width: 180,
       render: (_, artist) => artist.status === 'PENDING'
-        ? [<Link key="review" to="/reviews/artists">前往审核</Link>]
+        ? [
+            <Link key="review" to="/reviews/artists">前往审核</Link>,
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              key="delete"
+              loading={deletingArtistId === artist.id}
+              type="link"
+              onClick={() => void tryDeleteArtist(artist)}
+            >
+              删除
+            </Button>,
+          ]
         : [
             <EditArtistModal
               artist={artist}
@@ -239,6 +356,16 @@ export default function ArtistsPage() {
               key="edit"
               reload={reload}
             />,
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              key="delete"
+              loading={deletingArtistId === artist.id}
+              type="link"
+              onClick={() => void tryDeleteArtist(artist)}
+            >
+              删除
+            </Button>,
           ],
     },
   ];
@@ -267,6 +394,10 @@ export default function ArtistsPage() {
             reload={reload}
           />,
         ]}
+      />
+      <ArtistReferencesDrawer
+        artist={referenceArtist}
+        onClose={() => setReferenceArtist(undefined)}
       />
     </PageContainer>
   );

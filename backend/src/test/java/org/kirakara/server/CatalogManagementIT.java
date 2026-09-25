@@ -637,6 +637,142 @@ class CatalogManagementIT {
     }
 
     @Test
+    void deletesOnlyArtistsWithoutRestorableSongReferences() throws Exception {
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        long referencedArtistId = insertArtist("仍被歌曲引用");
+        long songId = insertSong("多种歌手关联只算一首");
+        jdbcClient.sql("""
+                UPDATE songs
+                SET status = 'PUBLISHED', primary_artist_id = :artistId
+                WHERE id = :songId
+                """)
+                .param("artistId", referencedArtistId)
+                .param("songId", songId)
+                .update();
+        jdbcClient.sql("""
+                INSERT INTO song_artists (song_id, artist_id, role, display, sort_order)
+                VALUES (:songId, :artistId, 'vocal', TRUE, 0)
+                """)
+                .param("songId", songId)
+                .param("artistId", referencedArtistId)
+                .update();
+        jdbcClient.sql("""
+                INSERT INTO song_credits (song_id, sort_order, name, role, entity_id, display)
+                VALUES (:songId, 0, '仍被歌曲引用', 'composer', :artistId, TRUE)
+                """)
+                .param("songId", songId)
+                .param("artistId", referencedArtistId)
+                .update();
+
+        mockMvc.perform(get("/api/manage/artists/{id}/delete-preview", referencedArtistId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.songCount").value(1))
+                .andExpect(jsonPath("$.deletable").value(false));
+        LoginSession submitter = login("submitter");
+        mockMvc.perform(get("/api/manage/artists/{id}/delete-preview", referencedArtistId)
+                        .cookie(submitter.sessionCookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/manage/artists/{id}/song-references", referencedArtistId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(Long.toString(songId)))
+                .andExpect(jsonPath("$.items[0].primaryArtist").value(true))
+                .andExpect(jsonPath("$.items[0].relatedArtist").value(true))
+                .andExpect(jsonPath("$.items[0].credited").value(true));
+        mockMvc.perform(delete("/api/manage/artists/{id}", referencedArtistId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("artist_in_use"))
+                .andExpect(jsonPath("$.message").value("还有 1 首歌曲绑定了这个歌手，请先解除关联"));
+
+        long pendingDeletionArtistId = insertArtist("冷静期仍算引用");
+        long pendingDeletionSongId = insertSong("等待撤销的歌曲");
+        jdbcClient.sql("""
+                UPDATE songs
+                SET status = 'DELETED', primary_artist_id = :artistId
+                WHERE id = :songId
+                """)
+                .param("artistId", pendingDeletionArtistId)
+                .param("songId", pendingDeletionSongId)
+                .update();
+        long adminId = jdbcClient.sql(
+                        "SELECT id FROM app_users WHERE username = 'admin'")
+                .query(Long.class)
+                .single();
+        jdbcClient.sql("""
+                INSERT INTO song_deletion_requests (
+                    song_id, requested_by, previous_status, state, purge_after
+                ) VALUES (
+                    :songId, :adminId, 'PUBLISHED', 'PENDING',
+                    CURRENT_TIMESTAMP + INTERVAL '3 days'
+                )
+                """)
+                .param("songId", pendingDeletionSongId)
+                .param("adminId", adminId)
+                .update();
+        mockMvc.perform(get("/api/manage/artists/{id}/delete-preview", pendingDeletionArtistId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.songCount").value(1))
+                .andExpect(jsonPath("$.deletable").value(false));
+
+        long removableArtistId = insertArtist("仅投稿历史引用");
+        long submissionId = insertSubmission(adminId, "历史投稿保留外显文本");
+        jdbcClient.sql("""
+                UPDATE submissions SET primary_artist_id = :artistId WHERE id = :submissionId
+                """)
+                .param("artistId", removableArtistId)
+                .param("submissionId", submissionId)
+                .update();
+        jdbcClient.sql("""
+                INSERT INTO submission_artists (
+                    submission_id, artist_id, role, display,
+                    sort_order, match_source, match_score
+                ) VALUES (
+                    :submissionId, :artistId, 'vocal', TRUE,
+                    0, 'USER', NULL
+                )
+                """)
+                .param("submissionId", submissionId)
+                .param("artistId", removableArtistId)
+                .update();
+
+        mockMvc.perform(get("/api/manage/artists/{id}/delete-preview", removableArtistId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.songCount").value(0))
+                .andExpect(jsonPath("$.deletable").value(true));
+        mockMvc.perform(delete("/api/manage/artists/{id}", removableArtistId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isNoContent());
+        assertThat(jdbcClient.sql("SELECT count(*) FROM artists WHERE id = :artistId")
+                        .param("artistId", removableArtistId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql("""
+                        SELECT primary_artist_id FROM submissions WHERE id = :submissionId
+                        """)
+                        .param("submissionId", submissionId)
+                        .query(Long.class)
+                        .optional())
+                .isEmpty();
+        assertThat(jdbcClient.sql("""
+                        SELECT count(*) FROM submission_artists WHERE artist_id = :artistId
+                        """)
+                        .param("artistId", removableArtistId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(auditActionCount("ARTIST_DELETED")).isEqualTo(1);
+    }
+
+    @Test
     void createsPendingTagForSubmitterRejectsDuplicatesAndMergesAtomically()
             throws Exception {
         LoginSession admin = login("admin");

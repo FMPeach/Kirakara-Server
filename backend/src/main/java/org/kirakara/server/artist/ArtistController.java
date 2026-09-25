@@ -11,8 +11,10 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.kirakara.server.auth.AuthenticatedUser;
 import org.kirakara.server.common.api.PageResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Validated
@@ -62,6 +65,22 @@ public class ArtistController {
         return service.require(id);
     }
 
+    @Operation(operationId = "getArtistDeletePreview", summary = "预检歌手删除及歌曲引用数")
+    @GetMapping("/{id}/delete-preview")
+    public ArtistDeletePreview deletePreview(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id) {
+        return managementService.deletePreview(id);
+    }
+
+    @Operation(operationId = "listArtistSongReferences", summary = "分页读取歌手绑定的歌曲")
+    @GetMapping("/{id}/song-references")
+    public PageResponse<ArtistSongReference> songReferences(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
+        return managementService.songReferences(id, page, pageSize);
+    }
+
     @Operation(operationId = "createArtist", summary = "创建歌手及其别名")
     @PostMapping
     public ArtistDetail create(
@@ -85,5 +104,14 @@ public class ArtistController {
             @Valid @RequestBody ArtistMutationRequest request,
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return managementService.update(id, request, actor);
+    }
+
+    @Operation(operationId = "deleteArtist", summary = "删除没有歌曲引用的歌手")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        managementService.delete(id, actor);
     }
 }

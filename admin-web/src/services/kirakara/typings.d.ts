@@ -36,6 +36,13 @@ declare namespace API {
     language?: string;
   };
 
+  type ArtistDeletePreview = {
+    artistId?: string;
+    artistName?: string;
+    songCount?: number;
+    deletable?: boolean;
+  };
+
   type ArtistDetail = {
     artist?: ArtistSummary;
     aliases?: ArtistAliasView[];
@@ -91,6 +98,16 @@ declare namespace API {
     reviewerMessage?: string;
     createdAt?: string;
     reviewedAt?: string;
+  };
+
+  type ArtistSongReference = {
+    id?: string;
+    title?: string;
+    artistLine?: string;
+    status?: string;
+    primaryArtist?: boolean;
+    relatedArtist?: boolean;
+    credited?: boolean;
   };
 
   type ArtistSuggestion = {
@@ -227,6 +244,10 @@ declare namespace API {
     roles?: ("SUBMITTER" | "REVIEWER" | "ADMIN")[];
   };
 
+  type deleteArtistParams = {
+    id: string;
+  };
+
   type deleteCategoryParams = {
     id: string;
   };
@@ -242,6 +263,10 @@ declare namespace API {
   type FieldViolation = {
     field?: string;
     message?: string;
+  };
+
+  type getArtistDeletePreviewParams = {
+    id: string;
   };
 
   type getArtistParams = {
@@ -271,6 +296,12 @@ declare namespace API {
   type listArtistReviewsParams = {
     q?: string;
     status?: "PENDING" | "APPROVED" | "REJECTED";
+    page?: number;
+    pageSize?: number;
+  };
+
+  type listArtistSongReferencesParams = {
+    id: string;
     page?: number;
     pageSize?: number;
   };
@@ -378,6 +409,13 @@ declare namespace API {
 
   type PageResponseArtistReviewSummary = {
     items?: ArtistReviewSummary[];
+    page?: number;
+    pageSize?: number;
+    total?: number;
+  };
+
+  type PageResponseArtistSongReference = {
+    items?: ArtistSongReference[];
     page?: number;
     pageSize?: number;
     total?: number;

@@ -11,6 +11,7 @@ import org.kirakara.server.audit.AuditLogService;
 import org.kirakara.server.auth.AuthenticatedUser;
 import org.kirakara.server.category.CategoryRepository;
 import org.kirakara.server.common.api.ApiException;
+import org.kirakara.server.common.api.PageResponse;
 import org.kirakara.server.common.api.PublicId;
 import org.kirakara.server.common.text.SearchNormalizer;
 import org.kirakara.server.publication.CatalogStateRepository;
@@ -135,6 +136,51 @@ public class ArtistManagementService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public ArtistDeletePreview deletePreview(String publicId) {
+        long id = PublicId.parse(publicId);
+        ArtistSummary artist = repository.findById(id)
+                .map(ArtistDetail::artist)
+                .orElseThrow(ArtistManagementService::notFound);
+        long songCount = repository.countSongReferences(id);
+        return new ArtistDeletePreview(artist.id(), artist.name(), songCount, songCount == 0);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ArtistSongReference> songReferences(
+            String publicId, int page, int pageSize) {
+        long id = PublicId.parse(publicId);
+        if (repository.findById(id).isEmpty()) {
+            throw notFound();
+        }
+        return repository.findSongReferences(id, page, pageSize);
+    }
+
+    @Transactional
+    public void delete(String publicId, AuthenticatedUser actor) {
+        long id = PublicId.parse(publicId);
+        ArtistSummary artist = repository.lockSummary(id)
+                .orElseThrow(ArtistManagementService::notFound);
+        long songCount = repository.countSongReferences(id);
+        if (songCount > 0) {
+            throw conflict(
+                    "artist_in_use",
+                    "还有 " + songCount + " 首歌曲绑定了这个歌手，请先解除关联");
+        }
+        try {
+            repository.deleteAndDetachHistory(id);
+        } catch (DataIntegrityViolationException exception) {
+            throw conflict("artist_in_use", "歌手仍被其他数据引用，请刷新后重试");
+        }
+        catalogStateRepository.markDirty();
+        auditLogService.record(
+                actor,
+                "ARTIST_DELETED",
+                "artist",
+                id,
+                "删除零歌曲引用歌手“" + artist.name() + "”");
+    }
+
     private PreparedArtist prepare(ArtistMutationRequest request) {
         if (request.status() == ArtistStatus.PENDING) {
             throw new ApiException(
@@ -199,6 +245,10 @@ public class ArtistManagementService {
 
     private static ApiException conflict(String code, String message) {
         return new ApiException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "artist_not_found", "歌手不存在");
     }
 
     private record PreparedArtist(
