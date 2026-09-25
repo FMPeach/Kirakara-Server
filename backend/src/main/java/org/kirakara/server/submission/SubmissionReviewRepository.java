@@ -307,10 +307,10 @@ class SubmissionReviewRepository {
                     .update();
             jdbcClient.sql("""
                     INSERT INTO asset_locations (
-                        asset_id, provider, uri, priority, enabled
+                        asset_id, provider, uri, priority, enabled, upload_session_id
                     )
                     SELECT copied.id, location.provider, location.uri,
-                           location.priority, location.enabled
+                           location.priority, location.enabled, location.upload_session_id
                     FROM assets copied
                     JOIN assets old
                       ON old.song_revision_id = :baseRevisionId
@@ -355,8 +355,10 @@ class SubmissionReviewRepository {
                 .param("submissionId", submissionId)
                 .update();
         jdbcClient.sql("""
-                INSERT INTO asset_locations (asset_id, provider, uri, priority, enabled)
-                SELECT asset.id, sf.provider, sf.uri, 0, TRUE
+                INSERT INTO asset_locations (
+                    asset_id, provider, uri, priority, enabled, upload_session_id
+                )
+                SELECT asset.id, sf.provider, sf.uri, 0, TRUE, sf.upload_session_id
                 FROM submission_files sf
                 JOIN assets asset
                   ON asset.song_revision_id = :revisionId

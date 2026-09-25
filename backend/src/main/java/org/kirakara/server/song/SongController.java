@@ -11,6 +11,7 @@ import org.kirakara.server.common.api.PageResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,11 +26,15 @@ public class SongController {
 
     private final SongQueryService service;
     private final SongManagementService managementService;
+    private final SongDeletionService deletionService;
 
     public SongController(
-            SongQueryService service, SongManagementService managementService) {
+            SongQueryService service,
+            SongManagementService managementService,
+            SongDeletionService deletionService) {
         this.service = service;
         this.managementService = managementService;
+        this.deletionService = deletionService;
     }
 
     @Operation(operationId = "listSongs", summary = "分页读取歌曲")
@@ -71,6 +76,22 @@ public class SongController {
             @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return managementService.restore(id, actor);
+    }
+
+    @Operation(operationId = "requestSongDeletion", summary = "让歌曲进入三天删除冷静期")
+    @PostMapping("/{id}/deletion")
+    public SongDetail requestDeletion(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return deletionService.requestDeletion(id, actor);
+    }
+
+    @Operation(operationId = "cancelSongDeletion", summary = "在冷静期内撤销歌曲删除")
+    @DeleteMapping("/{id}/deletion")
+    public SongDetail cancelDeletion(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]*") String id,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return deletionService.cancelDeletion(id, actor);
     }
 
     @Operation(operationId = "activateSongRevision", summary = "切换当前媒体 revision")

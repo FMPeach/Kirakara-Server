@@ -11,6 +11,7 @@ public record SongDetail(
         String status,
         String currentRevisionId,
         long playCount,
+        SongDeletionView deletion,
         List<ArtistRef> artistRefs,
         List<Credit> credits,
         List<String> categoryIds,

@@ -108,7 +108,10 @@ public class SecurityConfiguration {
                                 HttpMethod.POST,
                                 "/api/manage/songs/*/hide",
                                 "/api/manage/songs/*/restore",
+                                "/api/manage/songs/*/deletion",
                                 "/api/manage/songs/*/revisions/*/activate")
+                                .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/manage/songs/*/deletion")
                                 .hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.GET,

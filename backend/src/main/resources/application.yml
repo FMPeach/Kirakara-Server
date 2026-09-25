@@ -59,3 +59,9 @@ kirakara:
     s3:
       access-key: ${KIRAKARA_STORAGE_S3_ACCESS_KEY:}
       secret-key: ${KIRAKARA_STORAGE_S3_SECRET_KEY:}
+  song-deletion:
+    grace-period: ${KIRAKARA_SONG_DELETION_GRACE_PERIOD:3d}
+    cleanup-initial-delay: ${KIRAKARA_SONG_DELETION_CLEANUP_INITIAL_DELAY:1m}
+    cleanup-interval: ${KIRAKARA_SONG_DELETION_CLEANUP_INTERVAL:1m}
+    processing-lease: ${KIRAKARA_SONG_DELETION_PROCESSING_LEASE:15m}
+    batch-size: ${KIRAKARA_SONG_DELETION_BATCH_SIZE:20}

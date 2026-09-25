@@ -150,6 +150,10 @@ declare namespace API {
     songId: string;
   };
 
+  type cancelSongDeletionParams = {
+    id: string;
+  };
+
   type CategoryDeletePreview = {
     category?: CategoryView;
     usageCount?: number;
@@ -507,6 +511,10 @@ declare namespace API {
     id: string;
   };
 
+  type requestSongDeletionParams = {
+    id: string;
+  };
+
   type ResetPasswordRequest = {
     password: string;
   };
@@ -528,6 +536,15 @@ declare namespace API {
     createdAt?: string;
   };
 
+  type SongDeletionView = {
+    state?: string;
+    requestedAt?: string;
+    purgeAfter?: string;
+    purgedAt?: string;
+    attemptCount?: number;
+    lastError?: string;
+  };
+
   type SongDetail = {
     id?: string;
     title?: string;
@@ -537,6 +554,7 @@ declare namespace API {
     status?: string;
     currentRevisionId?: string;
     playCount?: number;
+    deletion?: SongDeletionView;
     artistRefs?: ArtistRef[];
     credits?: Credit[];
     categoryIds?: string[];
@@ -569,6 +587,7 @@ declare namespace API {
     coverColor?: string;
     status?: string;
     playCount?: number;
+    deletion?: SongDeletionView;
   };
 
   type startSubmissionReviewParams = {

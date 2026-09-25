@@ -48,9 +48,17 @@ public class SongRepository {
         JdbcClient.StatementSpec count = jdbcClient.sql("SELECT count(*) FROM songs s" + where);
         JdbcClient.StatementSpec rows = jdbcClient.sql("""
                 SELECT s.id, s.title, s.artist_line, s.primary_artist_id,
-                       s.cover_color, s.status, COALESCE(ss.play_count, 0) AS play_count
+                       s.cover_color, s.status, COALESCE(ss.play_count, 0) AS play_count,
+                       deletion.state AS deletion_state,
+                       deletion.requested_at AS deletion_requested_at,
+                       deletion.purge_after AS deletion_purge_after,
+                       deletion.purged_at AS deletion_purged_at,
+                       deletion.attempt_count AS deletion_attempt_count,
+                       deletion.last_error AS deletion_last_error
                 FROM songs s
                 LEFT JOIN song_stats ss ON ss.song_id = s.id
+                LEFT JOIN song_deletion_requests deletion
+                  ON deletion.song_id = s.id AND deletion.state <> 'CANCELLED'
                 """ + where + """
                 ORDER BY s.id
                 LIMIT :limit OFFSET :offset
@@ -82,9 +90,17 @@ public class SongRepository {
         Optional<BaseSong> song = jdbcClient.sql("""
                 SELECT s.id, s.title, s.artist_line, s.primary_artist_id,
                        s.cover_color, s.status, s.current_revision_id,
-                       COALESCE(ss.play_count, 0) AS play_count
+                       COALESCE(ss.play_count, 0) AS play_count,
+                       deletion.state AS deletion_state,
+                       deletion.requested_at AS deletion_requested_at,
+                       deletion.purge_after AS deletion_purge_after,
+                       deletion.purged_at AS deletion_purged_at,
+                       deletion.attempt_count AS deletion_attempt_count,
+                       deletion.last_error AS deletion_last_error
                 FROM songs s
                 LEFT JOIN song_stats ss ON ss.song_id = s.id
+                LEFT JOIN song_deletion_requests deletion
+                  ON deletion.song_id = s.id AND deletion.state <> 'CANCELLED'
                 WHERE s.id = :id
                 """)
                 .param("id", id)
@@ -96,7 +112,8 @@ public class SongRepository {
                         resultSet.getString("cover_color"),
                         resultSet.getString("status"),
                         resultSet.getObject("current_revision_id", Long.class),
-                        resultSet.getLong("play_count")))
+                        resultSet.getLong("play_count"),
+                        deletion(resultSet)))
                 .optional();
         if (song.isEmpty()) {
             return Optional.empty();
@@ -171,6 +188,7 @@ public class SongRepository {
                 base.status(),
                 idString(base.currentRevisionId()),
                 base.playCount(),
+                base.deletion(),
                 artistRefs,
                 credits,
                 categoryIds,
@@ -241,7 +259,26 @@ public class SongRepository {
                 idString(primaryArtistId),
                 resultSet.getString("cover_color"),
                 resultSet.getString("status"),
-                resultSet.getLong("play_count"));
+                resultSet.getLong("play_count"),
+                deletion(resultSet));
+    }
+
+    private static SongDeletionView deletion(java.sql.ResultSet resultSet)
+            throws java.sql.SQLException {
+        String state = resultSet.getString("deletion_state");
+        if (state == null) {
+            return null;
+        }
+        var requestedAt = resultSet.getTimestamp("deletion_requested_at");
+        var purgeAfter = resultSet.getTimestamp("deletion_purge_after");
+        var purgedAt = resultSet.getTimestamp("deletion_purged_at");
+        return new SongDeletionView(
+                state,
+                requestedAt.toInstant(),
+                purgeAfter.toInstant(),
+                purgedAt == null ? null : purgedAt.toInstant(),
+                resultSet.getInt("deletion_attempt_count"),
+                resultSet.getString("deletion_last_error"));
     }
 
     private static String idString(Long value) {
@@ -256,6 +293,7 @@ public class SongRepository {
             String coverColor,
             String status,
             Long currentRevisionId,
-            long playCount) {
+            long playCount,
+            SongDeletionView deletion) {
     }
 }

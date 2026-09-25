@@ -7,5 +7,6 @@ public record SongSummary(
         String primaryArtistId,
         String coverColor,
         String status,
-        long playCount) {
+        long playCount,
+        SongDeletionView deletion) {
 }

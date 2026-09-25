@@ -35,6 +35,34 @@ export async function getSong(
   });
 }
 
+/** 让歌曲进入三天删除冷静期 POST /api/manage/songs/${param0}/deletion */
+export async function requestSongDeletion(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.requestSongDeletionParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.SongDetail>(`/api/manage/songs/${param0}/deletion`, {
+    method: "POST",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
+/** 在冷静期内撤销歌曲删除 DELETE /api/manage/songs/${param0}/deletion */
+export async function cancelSongDeletion(
+  // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
+  params: API.cancelSongDeletionParams,
+  options?: { [key: string]: any }
+) {
+  const { id: param0, ...queryParams } = params;
+  return request<API.SongDetail>(`/api/manage/songs/${param0}/deletion`, {
+    method: "DELETE",
+    params: { ...queryParams },
+    ...(options || {}),
+  });
+}
+
 /** 隐藏已发布歌曲 POST /api/manage/songs/${param0}/hide */
 export async function hideSong(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)

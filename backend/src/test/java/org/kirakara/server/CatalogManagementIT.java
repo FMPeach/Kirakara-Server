@@ -10,8 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.kirakara.server.artist.ArtistAliasInput;
@@ -26,6 +30,7 @@ import org.kirakara.server.auth.UserAdminService;
 import org.kirakara.server.category.CategoryMergeRequest;
 import org.kirakara.server.category.CategoryMutationRequest;
 import org.kirakara.server.category.CategoryStatus;
+import org.kirakara.server.song.SongDeletionWorker;
 import org.kirakara.server.tag.TagAliasInput;
 import org.kirakara.server.tag.TagMergeRequest;
 import org.kirakara.server.tag.TagMutationRequest;
@@ -49,6 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 class CatalogManagementIT {
 
     private static final String PASSWORD = "phase3-test-password";
+    private static final Path MEDIA_ROOT = Path.of("target", "test-media").toAbsolutePath();
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -56,6 +62,7 @@ class CatalogManagementIT {
         registry.add("spring.datasource.username", () -> requiredProperty("test.database.username"));
         registry.add("spring.datasource.password", () ->
                 System.getProperty("test.database.password", ""));
+        registry.add("kirakara.storage.local-root", () -> MEDIA_ROOT.toString());
     }
 
     @Autowired
@@ -69,6 +76,9 @@ class CatalogManagementIT {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private SongDeletionWorker songDeletionWorker;
 
     private MockMvc mockMvc;
 
@@ -464,6 +474,169 @@ class CatalogManagementIT {
     }
 
     @Test
+    void schedulesAndCancelsSongDeletionDuringCoolingPeriod() throws Exception {
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        long songId = insertSong("可撤销删除歌曲");
+        jdbcClient.sql("UPDATE songs SET status = 'PUBLISHED' WHERE id = :songId")
+                .param("songId", songId)
+                .update();
+
+        mockMvc.perform(post("/api/manage/songs/{id}/deletion", songId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELETED"))
+                .andExpect(jsonPath("$.deletion.state").value("PENDING"))
+                .andExpect(jsonPath("$.deletion.purgeAfter").exists());
+
+        LoginSession submitter = login("submitter");
+        Cookie submitterCsrf = csrf(submitter.sessionCookie());
+        mockMvc.perform(delete("/api/manage/songs/{id}/deletion", songId)
+                        .cookie(submitter.sessionCookie(), submitterCsrf)
+                        .header("X-XSRF-TOKEN", submitterCsrf.getValue()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/manage/songs/{id}/deletion", songId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.deletion").doesNotExist());
+
+        assertThat(auditActionCount("SONG_DELETION_REQUESTED")).isEqualTo(1);
+        assertThat(auditActionCount("SONG_DELETION_CANCELLED")).isEqualTo(1);
+    }
+
+    @Test
+    void purgesOwnedLocalMediaAfterCoolingPeriod() throws Exception {
+        LoginSession admin = login("admin");
+        Cookie adminCsrf = csrf(admin.sessionCookie());
+        long adminId = jdbcClient.sql(
+                        "SELECT id FROM app_users WHERE username = 'admin'")
+                .query(Long.class)
+                .single();
+        long artistId = insertArtist("待解绑歌手");
+        long songId = insertSong("等待媒体清理的歌曲");
+        long submissionId = insertSubmission(adminId, "媒体来源投稿");
+        long revisionId = jdbcClient.sql("""
+                INSERT INTO song_revisions (
+                    song_id, revision_number, status, source_submission_id, published_at
+                ) VALUES (:songId, 1, 'PUBLISHED', :submissionId, CURRENT_TIMESTAMP)
+                RETURNING id
+                """)
+                .param("songId", songId)
+                .param("submissionId", submissionId)
+                .query(Long.class)
+                .single();
+        jdbcClient.sql("""
+                UPDATE songs
+                SET status = 'PUBLISHED', current_revision_id = :revisionId,
+                    primary_artist_id = :artistId
+                WHERE id = :songId
+                """)
+                .param("revisionId", revisionId)
+                .param("artistId", artistId)
+                .param("songId", songId)
+                .update();
+        jdbcClient.sql("""
+                INSERT INTO song_artists (song_id, artist_id, role, display, sort_order)
+                VALUES (:songId, :artistId, 'vocal', TRUE, 0)
+                """)
+                .param("songId", songId)
+                .param("artistId", artistId)
+                .update();
+
+        UUID uploadId = UUID.randomUUID();
+        String objectKey = "song-deletion/" + uploadId + "/vocal.bin";
+        Path mediaFile = MEDIA_ROOT.resolve(objectKey);
+        Files.createDirectories(mediaFile.getParent());
+        Files.writeString(mediaFile, "owned-media");
+        jdbcClient.sql("""
+                INSERT INTO upload_sessions (
+                    id, submission_id, submitter_id, asset_type,
+                    storage_mode, provider, object_key, public_uri,
+                    original_filename, mime_type, expected_size,
+                    actual_size, state, expires_at, confirmed_at
+                ) VALUES (
+                    :id, :submissionId, :submitterId, 'vocal',
+                    'LOCAL', 'local', :objectKey, :publicUri,
+                    'vocal.bin', 'application/octet-stream', 11,
+                    11, 'CONFIRMED', CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP
+                )
+                """)
+                .param("id", uploadId)
+                .param("submissionId", submissionId)
+                .param("submitterId", adminId)
+                .param("objectKey", objectKey)
+                .param("publicUri", "/media/" + objectKey)
+                .update();
+        long managedAssetId = insertAsset(revisionId, "vocal");
+        jdbcClient.sql("""
+                INSERT INTO asset_locations (
+                    asset_id, provider, uri, priority, enabled, upload_session_id
+                ) VALUES (:assetId, 'local', :uri, 0, TRUE, :uploadId)
+                """)
+                .param("assetId", managedAssetId)
+                .param("uri", "/media/" + objectKey)
+                .param("uploadId", uploadId)
+                .update();
+        long externalAssetId = insertAsset(revisionId, "cover");
+        jdbcClient.sql("""
+                INSERT INTO asset_locations (asset_id, provider, uri, priority, enabled)
+                VALUES (:assetId, 'http', 'https://media.example.test/cover.jpg', 0, TRUE)
+                """)
+                .param("assetId", externalAssetId)
+                .update();
+
+        mockMvc.perform(post("/api/manage/songs/{id}/deletion", songId)
+                        .cookie(admin.sessionCookie(), adminCsrf)
+                        .header("X-XSRF-TOKEN", adminCsrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deletion.state").value("PENDING"));
+        assertThat(Files.exists(mediaFile)).isTrue();
+
+        jdbcClient.sql("""
+                UPDATE song_deletion_requests
+                SET requested_at = CURRENT_TIMESTAMP - INTERVAL '2 seconds',
+                    purge_after = CURRENT_TIMESTAMP - INTERVAL '1 second'
+                WHERE song_id = :songId
+                """)
+                .param("songId", songId)
+                .update();
+        assertThat(songDeletionWorker.purgeDueSongs()).isEqualTo(1);
+
+        assertThat(Files.exists(mediaFile)).isFalse();
+        assertThat(jdbcClient.sql("SELECT state FROM upload_sessions WHERE id = :id")
+                        .param("id", uploadId)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("DELETED");
+        assertThat(jdbcClient.sql("""
+                        SELECT count(*) FROM asset_locations location
+                        JOIN assets asset ON asset.id = location.asset_id
+                        WHERE asset.song_revision_id = :revisionId AND location.enabled
+                        """)
+                        .param("revisionId", revisionId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbcClient.sql("""
+                        SELECT count(*) FROM song_artists WHERE song_id = :songId
+                        """)
+                        .param("songId", songId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        mockMvc.perform(get("/api/manage/songs/{id}", songId)
+                        .cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELETED"))
+                .andExpect(jsonPath("$.deletion.state").value("PURGED"))
+                .andExpect(jsonPath("$.deletion.purgedAt").exists());
+    }
+
+    @Test
     void createsPendingTagForSubmitterRejectsDuplicatesAndMergesAtomically()
             throws Exception {
         LoginSession admin = login("admin");
@@ -676,6 +849,21 @@ class CatalogManagementIT {
                 RETURNING id
                 """)
                 .param("title", title)
+                .query(Long.class)
+                .single();
+    }
+
+    private long insertAsset(long revisionId, String type) {
+        return jdbcClient.sql("""
+                INSERT INTO assets (
+                    song_revision_id, type, version, mime_type, size, state
+                ) VALUES (
+                    :revisionId, :type, 1, 'application/octet-stream', 11, 'READY'
+                )
+                RETURNING id
+                """)
+                .param("revisionId", revisionId)
+                .param("type", type)
                 .query(Long.class)
                 .single();
     }

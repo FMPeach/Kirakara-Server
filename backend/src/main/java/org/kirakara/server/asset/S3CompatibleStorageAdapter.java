@@ -63,11 +63,11 @@ class S3CompatibleStorageAdapter {
         }
     }
 
-    void delete(UploadSession session) {
-        try (S3Client client = client(session)) {
+    void delete(ManagedStorageObject object) {
+        try (S3Client client = client(object)) {
             client.deleteObject(DeleteObjectRequest.builder()
-                    .bucket(session.s3Bucket())
-                    .key(session.objectKey())
+                    .bucket(object.s3Bucket())
+                    .key(object.objectKey())
                     .build());
         }
     }
@@ -90,6 +90,18 @@ class S3CompatibleStorageAdapter {
                 .credentialsProvider(credentials())
                 .serviceConfiguration(S3Configuration.builder()
                         .pathStyleAccessEnabled(Boolean.TRUE.equals(session.s3PathStyle()))
+                        .build())
+                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .build();
+    }
+
+    private S3Client client(ManagedStorageObject object) {
+        return S3Client.builder()
+                .endpointOverride(URI.create(object.s3Endpoint()))
+                .region(Region.of(object.s3Region()))
+                .credentialsProvider(credentials())
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(Boolean.TRUE.equals(object.s3PathStyle()))
                         .build())
                 .httpClientBuilder(UrlConnectionHttpClient.builder())
                 .build();

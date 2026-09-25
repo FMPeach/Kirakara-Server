@@ -881,6 +881,78 @@
         ]
       }
     },
+    "/api/manage/songs/{id}/deletion": {
+      "post": {
+        "tags": [
+          "song-controller"
+        ],
+        "summary": "让歌曲进入三天删除冷静期",
+        "operationId": "requestSongDeletion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "song-controller"
+        ],
+        "summary": "在冷静期内撤销歌曲删除",
+        "operationId": "cancelSongDeletion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "[1-9][0-9]*"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      }
+    },
     "/api/manage/reviews/{id}/start": {
       "post": {
         "tags": [
@@ -3617,6 +3689,33 @@
           }
         }
       },
+      "SongDeletionView": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "purgeAfter": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "purgedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": "string"
+          }
+        }
+      },
       "SongDetail": {
         "type": "object",
         "properties": {
@@ -3644,6 +3743,9 @@
           "playCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "deletion": {
+            "$ref": "#/components/schemas/SongDeletionView"
           },
           "artistRefs": {
             "type": "array",
@@ -4732,6 +4834,9 @@
           "playCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "deletion": {
+            "$ref": "#/components/schemas/SongDeletionView"
           }
         }
       },

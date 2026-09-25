@@ -1,14 +1,26 @@
 import { ensureCsrfCookie } from '@/features/auth/api';
 import {
   activateSongRevision as activateSongRevisionRequest,
+  cancelSongDeletion as cancelSongDeletionRequest,
   getSong as getSongRequest,
   hideSong as hideSongRequest,
   listSongRevisions as listSongRevisionsRequest,
   listSongs as listSongsRequest,
+  requestSongDeletion as requestSongDeletionRequest,
   restoreSong as restoreSongRequest,
 } from '@/services/kirakara/songController';
 
 export type SongStatus = 'DRAFT' | 'PUBLISHED' | 'HIDDEN' | 'DELETED';
+export type SongDeletionState = 'PENDING' | 'PURGING' | 'PURGED' | 'FAILED';
+
+export interface SongDeletionView {
+  state: SongDeletionState;
+  requestedAt: string;
+  purgeAfter: string;
+  purgedAt?: string;
+  attemptCount: number;
+  lastError?: string;
+}
 
 export interface SongOptionView {
   id: string;
@@ -17,6 +29,7 @@ export interface SongOptionView {
   status: SongStatus;
   currentRevisionId?: string;
   playCount: number;
+  deletion?: SongDeletionView;
 }
 
 export interface SongDetailView extends SongOptionView {
@@ -84,6 +97,28 @@ function songStatus(value?: string): SongStatus {
   return value as SongStatus;
 }
 
+function songDeletion(response?: API.SongDeletionView): SongDeletionView | undefined {
+  if (!response) {
+    return undefined;
+  }
+  if (
+    response.state !== 'PENDING'
+    && response.state !== 'PURGING'
+    && response.state !== 'PURGED'
+    && response.state !== 'FAILED'
+  ) {
+    throw new Error('歌曲删除响应包含未知状态');
+  }
+  return {
+    state: response.state,
+    requestedAt: required(response.requestedAt, '歌曲删除响应缺少请求时间'),
+    purgeAfter: required(response.purgeAfter, '歌曲删除响应缺少清理时间'),
+    purgedAt: response.purgedAt,
+    attemptCount: response.attemptCount ?? 0,
+    lastError: response.lastError,
+  };
+}
+
 export function toSongDetail(response: API.SongDetail): SongDetailView {
   return {
     id: required(response.id, '歌曲响应缺少 ID'),
@@ -92,6 +127,7 @@ export function toSongDetail(response: API.SongDetail): SongDetailView {
     status: songStatus(response.status),
     currentRevisionId: response.currentRevisionId,
     playCount: response.playCount ?? 0,
+    deletion: songDeletion(response.deletion),
     primaryArtistId: response.primaryArtistId,
     coverColor: response.coverColor,
     artistRefs: (response.artistRefs ?? []).map((artist) => ({
@@ -139,6 +175,7 @@ export async function listSongs(query: {
         status: songStatus(song.status),
         currentRevisionId: undefined,
         playCount: song.playCount ?? 0,
+        deletion: songDeletion(song.deletion),
       };
     }),
     total: response.total ?? 0,
@@ -190,6 +227,16 @@ export async function hideSong(id: string): Promise<SongDetailView> {
 export async function restoreSong(id: string): Promise<SongDetailView> {
   await ensureCsrfCookie();
   return toSongDetail(await restoreSongRequest({ id }));
+}
+
+export async function requestSongDeletion(id: string): Promise<SongDetailView> {
+  await ensureCsrfCookie();
+  return toSongDetail(await requestSongDeletionRequest({ id }));
+}
+
+export async function cancelSongDeletion(id: string): Promise<SongDetailView> {
+  await ensureCsrfCookie();
+  return toSongDetail(await cancelSongDeletionRequest({ id }));
 }
 
 export async function activateSongRevision(

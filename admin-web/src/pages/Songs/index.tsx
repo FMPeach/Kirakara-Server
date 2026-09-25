@@ -1,4 +1,5 @@
 import {
+  DeleteOutlined,
   EditOutlined,
   EyeInvisibleOutlined,
   HistoryOutlined,
@@ -18,9 +19,11 @@ import { useEffect, useRef, useState } from 'react';
 import { beginSongEdit } from '@/features/submissions/api';
 import {
   activateSongRevision,
+  cancelSongDeletion,
   hideSong,
   listSongRevisions,
   listSongs,
+  requestSongDeletion,
   restoreSong,
   type SongOptionView,
   type SongRevisionView,
@@ -42,6 +45,41 @@ function formatSize(size: number): string {
     return `${(size / 1024 / 1024).toFixed(1)} MiB`;
   }
   return `${(size / 1024 / 1024 / 1024).toFixed(2)} GiB`;
+}
+
+function formatRemaining(purgeAfter: string, now: number): string {
+  const milliseconds = Math.max(0, Date.parse(purgeAfter) - now);
+  if (milliseconds === 0) {
+    return '等待清理';
+  }
+  const totalSeconds = Math.ceil(milliseconds / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) {
+    return `${days} 天 ${hours} 小时 ${minutes} 分`;
+  }
+  if (hours > 0) {
+    return `${hours} 小时 ${minutes} 分 ${seconds} 秒`;
+  }
+  return `${minutes} 分 ${seconds} 秒`;
+}
+
+function deletionText(song: SongOptionView, now: number): string | undefined {
+  if (!song.deletion) {
+    return undefined;
+  }
+  if (song.deletion.state === 'PENDING') {
+    return `${formatRemaining(song.deletion.purgeAfter, now)}后清理媒体`;
+  }
+  if (song.deletion.state === 'PURGING') {
+    return '正在清理媒体';
+  }
+  if (song.deletion.state === 'FAILED') {
+    return '清理失败，后台将自动重试';
+  }
+  return '媒体已清理';
 }
 
 function RevisionDrawer({
@@ -200,7 +238,13 @@ export default function SongsPage() {
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [selectedSong, setSelectedSong] = useState<SongOptionView>();
   const [openingSongId, setOpeningSongId] = useState<string>();
+  const [now, setNow] = useState(() => Date.now());
   const reload = () => void actionRef.current?.reload();
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const editSong = async (songId: string) => {
     setOpeningSongId(songId);
@@ -237,6 +281,33 @@ export default function SongsPage() {
     });
   };
 
+  const deleteSong = (song: SongOptionView) => {
+    modal.confirm({
+      title: `删除“${song.title}”？`,
+      content: '歌曲会立即退出公开曲库。3 天冷静期内可以撤销；到期后，系统会删除由本站管理的 Bucket 对象或本机文件。',
+      okText: '进入删除冷静期',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        await requestSongDeletion(song.id);
+        reload();
+        message.success('歌曲已进入 3 天删除冷静期');
+      },
+    });
+  };
+
+  const undoDeleteSong = (song: SongOptionView) => {
+    modal.confirm({
+      title: `撤销删除“${song.title}”？`,
+      content: '歌曲会恢复到删除前的发布或隐藏状态。',
+      okText: '撤销删除',
+      onOk: async () => {
+        await cancelSongDeletion(song.id);
+        reload();
+        message.success('歌曲删除已撤销');
+      },
+    });
+  };
+
   const columns: ProColumns<SongOptionView>[] = [
     {
       title: '标题或外显歌手',
@@ -258,7 +329,20 @@ export default function SongsPage() {
         DRAFT: { text: '草稿', status: 'Default' },
         DELETED: { text: '已删除', status: 'Error' },
       },
-      render: (_, song) => <Tag>{statusLabels[song.status]}</Tag>,
+      render: (_, song) => (
+        <Space orientation="vertical" size={0}>
+          <Tag color={song.status === 'DELETED' ? 'error' : undefined}>
+            {song.status === 'DELETED' && song.deletion?.state === 'PENDING'
+              ? '待删除'
+              : statusLabels[song.status]}
+          </Tag>
+          {deletionText(song, now) && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {deletionText(song, now)}
+            </Typography.Text>
+          )}
+        </Space>
+      ),
     },
     {
       title: '播放数',
@@ -270,7 +354,7 @@ export default function SongsPage() {
     {
       title: '操作',
       valueType: 'option',
-      width: access.canAdmin ? 330 : 110,
+      width: access.canAdmin ? 410 : 110,
       render: (_, song) => [
         access.canAdmin && song.status !== 'DELETED' ? (
           <Button
@@ -312,6 +396,30 @@ export default function SongsPage() {
             恢复
           </Button>
         ) : null,
+        access.canAdmin && song.status !== 'DELETED' ? (
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            key="delete"
+            type="link"
+            onClick={() => deleteSong(song)}
+          >
+            删除
+          </Button>
+        ) : null,
+        access.canAdmin
+          && song.status === 'DELETED'
+          && song.deletion?.state === 'PENDING'
+          && Date.parse(song.deletion.purgeAfter) > now ? (
+            <Button
+              icon={<UndoOutlined />}
+              key="undo-delete"
+              type="link"
+              onClick={() => undoDeleteSong(song)}
+            >
+              撤销删除
+            </Button>
+          ) : null,
       ],
     },
   ];
