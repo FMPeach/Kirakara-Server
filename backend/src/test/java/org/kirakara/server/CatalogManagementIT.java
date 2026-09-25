@@ -372,12 +372,12 @@ class CatalogManagementIT {
         Cookie submitterCsrf = csrf(submitter.sessionCookie());
         String first = postJson(
                 "/api/manage/artists/pending",
-                new PendingArtistRequest("新歌手"),
+                new PendingArtistRequest("MYTH & ROID"),
                 submitter.sessionCookie(),
                 submitterCsrf);
         String repeated = postJson(
                 "/api/manage/artists/pending",
-                new PendingArtistRequest("  新歌手  "),
+                new PendingArtistRequest("  MYTH & ROID  "),
                 submitter.sessionCookie(),
                 submitterCsrf);
         String artistId = objectMapper.readTree(first).get("artist").get("id").asString();
@@ -393,7 +393,7 @@ class CatalogManagementIT {
         LoginSession admin = login("admin");
         Cookie adminCsrf = csrf(admin.sessionCookie());
         ArtistMutationRequest bypassReview = new ArtistMutationRequest(
-                "新歌手", "other", null, null, ArtistStatus.ACTIVE, List.of(), List.of());
+                "MYTH & ROID", "other", null, null, ArtistStatus.ACTIVE, List.of(), List.of());
         mockMvc.perform(patch("/api/manage/artists/{id}", artistId)
                         .cookie(admin.sessionCookie(), adminCsrf)
                         .header("X-XSRF-TOKEN", adminCsrf.getValue())
@@ -415,7 +415,7 @@ class CatalogManagementIT {
                         .cookie(admin.sessionCookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].name").value("新歌手"))
+                .andExpect(jsonPath("$.items[0].name").value("MYTH & ROID"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();

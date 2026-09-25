@@ -21,6 +21,14 @@ class ArtistLineKeywordExtractorTest {
     }
 
     @Test
+    void keepsAmpersandsInsideArtistNames() {
+        assertThat(extractor.extract("MYTH & ROID"))
+                .containsExactly("MYTH & ROID");
+        assertThat(extractor.extract("A＆B"))
+                .containsExactly("A＆B");
+    }
+
+    @Test
     void returnsNoKeywordsForBlankInput() {
         assertThat(extractor.extract("  ")).isEmpty();
     }

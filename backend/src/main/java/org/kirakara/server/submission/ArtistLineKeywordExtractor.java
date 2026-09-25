@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 public class ArtistLineKeywordExtractor {
 
     private static final Pattern PRIMARY_SEPARATORS =
-            Pattern.compile("[;；,，、/／&＆|｜\\r\\n]+|\\s+[x×]\\s+", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("[;；,，、/／|｜\\r\\n]+|\\s+[x×]\\s+", Pattern.CASE_INSENSITIVE);
     private static final Pattern NESTED_SEPARATORS =
             Pattern.compile("[()（）\\[\\]［］:：]+|(?i:\\b(?:feat|ft)\\.?\\s*)");
     private static final Set<String> ROLE_MARKERS = Set.of(
