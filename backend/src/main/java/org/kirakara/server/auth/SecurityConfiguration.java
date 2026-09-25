@@ -85,6 +85,14 @@ public class SecurityConfiguration {
                                 "/api/manage/auth/me",
                                 "/api/manage/auth/logout")
                                 .authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/manage/media/**")
+                                .hasRole("REVIEWER")
+                        .requestMatchers(
+                                HttpMethod.HEAD,
+                                "/api/manage/media/**")
+                                .hasRole("REVIEWER")
                         .requestMatchers("/api/manage/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/manage/publication/**").hasRole("ADMIN")
                         .requestMatchers("/api/manage/storage/settings").hasRole("ADMIN")

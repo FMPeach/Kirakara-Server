@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,6 +33,7 @@ import org.kirakara.server.submission.SubmissionDraftRequest;
 import org.kirakara.server.submission.SubmissionType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -141,6 +143,25 @@ class StorageUploadIT {
         String objectKey = krl.get("uri").asString().substring("/media/".length());
         assertThat(Files.readAllBytes(LOCAL_ROOT.resolve(objectKey)))
                 .isEqualTo("{\"version\":1}".getBytes(StandardCharsets.UTF_8));
+
+        String reviewMediaUri = krl.get("uri").asString()
+                .replaceFirst("^/media/", "/api/manage/media/");
+        mockMvc.perform(get(reviewMediaUri))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get(reviewMediaUri)
+                        .cookie(submitter.sessionCookie()))
+                .andExpect(status().isForbidden());
+
+        LoginSession reviewer = login("admin");
+        mockMvc.perform(get(reviewMediaUri)
+                        .cookie(reviewer.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("{\"version\":1}".getBytes(StandardCharsets.UTF_8)));
+        mockMvc.perform(get(reviewMediaUri)
+                        .cookie(reviewer.sessionCookie())
+                        .header(HttpHeaders.RANGE, "bytes=0-6"))
+                .andExpect(status().isPartialContent())
+                .andExpect(content().bytes("{\"versi".getBytes(StandardCharsets.UTF_8)));
 
         mockMvc.perform(get("/api/manage/submissions/{id}", submissionId)
                         .cookie(submitter.sessionCookie()))

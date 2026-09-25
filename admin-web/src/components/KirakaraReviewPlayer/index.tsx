@@ -1,0 +1,531 @@
+import {
+  FullscreenOutlined,
+  PauseCircleFilled,
+  PlayCircleFilled,
+  ReloadOutlined,
+} from '@ant-design/icons';
+import { ProCard } from '@ant-design/pro-components';
+import {
+  Alert,
+  App,
+  Button,
+  Empty,
+  Segmented,
+  Slider,
+  Space,
+  Tag,
+  Typography,
+} from 'antd';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { SubmissionReviewDetailView } from '@/features/reviews/api';
+import {
+  buildReviewPreviewSources,
+  type PreviewAssetOrigin,
+  type PreviewAssetType,
+} from '@/features/reviews/preview';
+import { LyricLine, SongTitleLayer } from '@/features/player/engine/dom-renderer';
+import {
+  line2Position,
+  parseKrlProject,
+  selectActiveLines,
+  type KrlProject,
+} from '@/features/player/project';
+import styles from './index.module.css';
+
+interface Props {
+  detail: SubmissionReviewDetailView;
+}
+
+type AudioTrack = 'vocal' | 'inst';
+
+const originLabels: Record<PreviewAssetOrigin, string> = {
+  SUBMISSION: '本次上传',
+  CURRENT: '沿用线上',
+  PUBLISHED: '发布结果',
+};
+
+const assetLabels: Record<PreviewAssetType, string> = {
+  video: '背景视频',
+  vocal: '原唱',
+  inst: '伴奏',
+  krl: 'KRL',
+  cover: 'Cover',
+};
+
+function formatTime(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < -0.0005 ? '-' : '';
+  const absolute = Math.abs(safe);
+  const minutes = Math.floor(absolute / 60).toString().padStart(2, '0');
+  const seconds = Math.floor(absolute % 60).toString().padStart(2, '0');
+  return `${sign}${minutes}:${seconds}`;
+}
+
+export default function KirakaraReviewPlayer({ detail }: Props) {
+  const { message } = App.useApp();
+  const sources = useMemo(() => buildReviewPreviewSources(detail), [detail]);
+  const [sourceKey, setSourceKey] = useState(sources[0]?.key ?? 'proposed');
+  const source = sources.find((item) => item.key === sourceKey) ?? sources[0];
+  const [audioTrack, setAudioTrack] = useState<AudioTrack>('vocal');
+  const [project, setProject] = useState<KrlProject>();
+  const [krlLoading, setKrlLoading] = useState(false);
+  const [krlError, setKrlError] = useState<string>();
+  const [mediaError, setMediaError] = useState<string>();
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [scale, setScale] = useState(1);
+  const stageShellRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const frameRef = useRef<number | undefined>(undefined);
+  const timeRef = useRef(0);
+  const playingRef = useRef(false);
+  const initializedTimelineRef = useRef(false);
+  const preludeClockRef = useRef({
+    active: false,
+    originTime: 0,
+    originPerformance: 0,
+  });
+
+  const video = source?.assets.video;
+  const cover = source?.assets.cover;
+  const krl = source?.assets.krl;
+  const vocal = source?.assets.vocal;
+  const inst = source?.assets.inst;
+  const audio = audioTrack === 'vocal' ? vocal : inst;
+
+  useEffect(() => {
+    if (!sources.some((item) => item.key === sourceKey)) {
+      setSourceKey(sources[0]?.key ?? 'proposed');
+    }
+  }, [sourceKey, sources]);
+
+  useEffect(() => {
+    if (audioTrack === 'vocal' && !vocal && inst) {
+      setAudioTrack('inst');
+    } else if (audioTrack === 'inst' && !inst && vocal) {
+      setAudioTrack('vocal');
+    }
+  }, [audioTrack, inst, vocal]);
+
+  useEffect(() => {
+    timeRef.current = time;
+  }, [time]);
+
+  useEffect(() => {
+    playingRef.current = playing;
+  }, [playing]);
+
+  const pauseMedia = useCallback(() => {
+    preludeClockRef.current.active = false;
+    audioRef.current?.pause();
+    videoRef.current?.pause();
+  }, []);
+
+  const stop = useCallback(() => {
+    pauseMedia();
+    setPlaying(false);
+  }, [pauseMedia]);
+
+  useEffect(() => {
+    stop();
+    setDuration(0);
+    setMediaError(undefined);
+  }, [audio?.uri, stop, video?.uri]);
+
+  const loadKrl = useCallback(async (signal?: AbortSignal) => {
+    if (!krl) {
+      setProject(undefined);
+      setKrlError('没有可用于预览的 KRL 文件');
+      return;
+    }
+    setKrlLoading(true);
+    setKrlError(undefined);
+    try {
+      const response = await fetch(krl.uri, {
+        credentials: 'same-origin',
+        signal,
+      });
+      if (!response.ok) {
+        throw new Error(`KRL 读取失败（HTTP ${response.status}）`);
+      }
+      const parsed = parseKrlProject(await response.text());
+      if (parsed.lyrics.length === 0) {
+        throw new Error('KRL 中没有可解析的歌词时间轴');
+      }
+      setProject(parsed);
+      setTime((current) => {
+        if (!initializedTimelineRef.current) {
+          initializedTimelineRef.current = true;
+          return parsed.timelineMin;
+        }
+        return Math.max(parsed.timelineMin, current);
+      });
+    } catch (error) {
+      if ((error as { name?: string }).name === 'AbortError') {
+        return;
+      }
+      setProject(undefined);
+      setKrlError(error instanceof Error ? error.message : 'KRL 解析失败');
+    } finally {
+      if (!signal?.aborted) {
+        setKrlLoading(false);
+      }
+    }
+  }, [krl]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadKrl(controller.signal);
+    return () => controller.abort();
+  }, [loadKrl]);
+
+  useEffect(() => {
+    const shell = stageShellRef.current;
+    if (!shell || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const update = () => setScale(Math.min(
+      shell.clientWidth / 1280,
+      shell.clientHeight / 720,
+    ));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, []);
+
+  const setMediaTime = useCallback((nextTime: number) => {
+    const clamped = Math.max(0, nextTime);
+    if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+      audioRef.current.currentTime = Math.min(clamped, audioRef.current.duration);
+    }
+    if (videoRef.current && Number.isFinite(videoRef.current.duration)) {
+      videoRef.current.currentTime = Math.min(clamped, videoRef.current.duration);
+    }
+  }, []);
+
+  const playMedia = useCallback(async (startTime: number) => {
+    setMediaTime(startTime);
+    const master = audioRef.current ?? videoRef.current;
+    if (!master) {
+      setPlaying(false);
+      return;
+    }
+    try {
+      await master.play();
+      if (audioRef.current && videoRef.current) {
+        void videoRef.current.play().catch(() => undefined);
+      }
+      setPlaying(true);
+    } catch {
+      setPlaying(false);
+      setMediaError('浏览器无法播放当前媒体格式');
+    }
+  }, [setMediaTime]);
+
+  const start = useCallback(() => {
+    let startTime = timeRef.current;
+    if (duration > 0 && startTime >= duration) {
+      startTime = project?.timelineMin ?? 0;
+      setTime(startTime);
+    }
+    if (startTime < 0) {
+      pauseMedia();
+      preludeClockRef.current = {
+        active: true,
+        originTime: startTime,
+        originPerformance: performance.now(),
+      };
+      setPlaying(true);
+      return;
+    }
+    void playMedia(startTime);
+  }, [duration, pauseMedia, playMedia, project?.timelineMin]);
+
+  const seek = useCallback((nextTime: number) => {
+    const minimum = project?.timelineMin ?? 0;
+    const maximum = duration || 0;
+    const next = Math.max(minimum, Math.min(maximum, nextTime));
+    const resume = playingRef.current;
+    pauseMedia();
+    setTime(next);
+    timeRef.current = next;
+    if (!resume) {
+      setMediaTime(next);
+      return;
+    }
+    if (next < 0) {
+      preludeClockRef.current = {
+        active: true,
+        originTime: next,
+        originPerformance: performance.now(),
+      };
+      setPlaying(true);
+    } else {
+      void playMedia(next);
+    }
+  }, [duration, pauseMedia, playMedia, project?.timelineMin, setMediaTime]);
+
+  useEffect(() => {
+    if (!playing) {
+      if (frameRef.current !== undefined) {
+        cancelAnimationFrame(frameRef.current);
+      }
+      return undefined;
+    }
+    const tick = () => {
+      const prelude = preludeClockRef.current;
+      if (prelude.active) {
+        const next = prelude.originTime
+          + (performance.now() - prelude.originPerformance) / 1000;
+        if (next < 0) {
+          setTime(next);
+        } else {
+          prelude.active = false;
+          setTime(0);
+          void playMedia(0);
+        }
+      } else {
+        const master = audioRef.current ?? videoRef.current;
+        if (master) {
+          const next = master.currentTime;
+          setTime(next);
+          if (
+            audioRef.current
+            && videoRef.current
+            && !audioRef.current.paused
+          ) {
+            if (videoRef.current.paused && !document.hidden) {
+              videoRef.current.currentTime = next;
+              void videoRef.current.play().catch(() => undefined);
+            } else if (Math.abs(videoRef.current.currentTime - next) > 0.15) {
+              videoRef.current.currentTime = next;
+            }
+          }
+          if (master.ended) {
+            setPlaying(false);
+            return;
+          }
+        }
+      }
+      frameRef.current = requestAnimationFrame(tick);
+    };
+    frameRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (frameRef.current !== undefined) {
+        cancelAnimationFrame(frameRef.current);
+      }
+    };
+  }, [playMedia, playing]);
+
+  useEffect(() => () => pauseMedia(), [pauseMedia]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
+  }, [volume]);
+
+  const activeLines = useMemo(
+    () => project ? selectActiveLines(project, time) : {},
+    [project, time],
+  );
+  const timelineMin = project?.timelineMin ?? 0;
+  const hasPlayableMedia = Boolean(audio || video);
+
+  const updateDuration = () => {
+    const master = audioRef.current ?? videoRef.current;
+    if (master && Number.isFinite(master.duration)) {
+      setDuration(master.duration);
+      setMediaTime(timeRef.current);
+    }
+  };
+
+  const openFullscreen = async () => {
+    try {
+      await stageShellRef.current?.requestFullscreen();
+    } catch {
+      message.error('无法进入全屏预览');
+    }
+  };
+
+  return (
+    <ProCard
+      title="在线预览"
+      variant="outlined"
+      extra={sources.length > 1 ? (
+        <Segmented
+          options={sources.map((item) => ({ label: item.label, value: item.key }))}
+          value={source?.key}
+          onChange={(value) => setSourceKey(value as ReviewPreviewSourceKey)}
+        />
+      ) : <Tag color="blue">{source?.label ?? '本次投稿'}</Tag>}
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        {krlError && (
+          <Alert
+            type="error"
+            showIcon
+            title={krlError}
+            action={krl && (
+              <Button icon={<ReloadOutlined />} size="small" onClick={() => void loadKrl()}>
+                重试
+              </Button>
+            )}
+          />
+        )}
+        {mediaError && <Alert type="error" showIcon title={mediaError} />}
+        {!video && (
+          <Alert
+            type="warning"
+            showIcon
+            title={cover ? '缺少背景视频，当前使用 Cover 占位' : '缺少背景视频'}
+          />
+        )}
+
+        <div className={styles.stageShell} ref={stageShellRef}>
+          <div
+            className={styles.stage}
+            style={{
+              backgroundColor: project?.config.bgColor ?? '#000000',
+              transform: `translate(-50%, -50%) scale(${scale})`,
+            }}
+          >
+            {cover && !video && (
+              <>
+                <img className={styles.coverBlur} alt="" src={cover.uri} />
+                <img className={styles.cover} alt="Cover" src={cover.uri} />
+              </>
+            )}
+            {video && (
+              <video
+                className={styles.video}
+                key={video.uri}
+                muted
+                playsInline
+                preload="metadata"
+                ref={videoRef}
+                src={video.uri}
+                onDurationChange={updateDuration}
+                onError={() => setMediaError('背景视频加载失败')}
+              />
+            )}
+            {project && (
+              <>
+                <SongTitleLayer
+                  config={project.config}
+                  currentTime={time}
+                  backgroundImageUrl={project.titleBackgroundUrl}
+                />
+                {time >= 0 && activeLines.line1 && (
+                  <div
+                    className={styles.lyricLine}
+                    style={{ left: project.config.line1X, top: project.config.line1Y }}
+                  >
+                    <LyricLine
+                      line={activeLines.line1}
+                      config={project.config}
+                      currentTime={time}
+                    />
+                  </div>
+                )}
+                {time >= 0 && activeLines.line2 && (
+                  <div
+                    className={styles.lyricLine}
+                    style={{ right: project.config.line2Right, top: line2Position(project.config) }}
+                  >
+                    <LyricLine
+                      line={activeLines.line2}
+                      config={project.config}
+                      currentTime={time}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+            {!hasPlayableMedia && (
+              <div className={styles.emptyStage}>
+                <Empty description="没有可播放的音视频资源" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {audio && (
+          <audio
+            key={audio.uri}
+            preload="metadata"
+            ref={audioRef}
+            src={audio.uri}
+            onDurationChange={updateDuration}
+            onError={() => setMediaError(`${assetLabels[audioTrack]}音轨加载失败`)}
+          />
+        )}
+
+        <div className={styles.controls}>
+          <Button
+            aria-label={playing ? '暂停' : '播放'}
+            className={styles.playButton}
+            disabled={!hasPlayableMedia}
+            icon={playing ? <PauseCircleFilled /> : <PlayCircleFilled />}
+            type="text"
+            onClick={playing ? stop : start}
+          />
+          <Typography.Text className={styles.time}>{formatTime(time)}</Typography.Text>
+          <Slider
+            className={styles.timeline}
+            disabled={!hasPlayableMedia || duration <= 0}
+            max={duration || 0}
+            min={timelineMin}
+            step={0.01}
+            tooltip={{ formatter: (value) => formatTime(value ?? 0) }}
+            value={Math.max(timelineMin, Math.min(duration || 0, time))}
+            onChange={seek}
+          />
+          <Typography.Text className={styles.time}>{formatTime(duration)}</Typography.Text>
+          <Button
+            aria-label="全屏预览"
+            icon={<FullscreenOutlined />}
+            type="text"
+            onClick={() => void openFullscreen()}
+          />
+        </div>
+
+        <div className={styles.options}>
+          <Segmented
+            disabled={!vocal && !inst}
+            options={[
+              { label: '原唱', value: 'vocal', disabled: !vocal },
+              { label: '伴奏', value: 'inst', disabled: !inst },
+            ]}
+            value={audioTrack}
+            onChange={(value) => setAudioTrack(value as AudioTrack)}
+          />
+          <Space size={8} className={styles.volume}>
+            <Typography.Text>音量</Typography.Text>
+            <Slider min={0} max={1} step={0.01} value={volume} onChange={setVolume} />
+          </Space>
+          <Space size={[4, 4]} wrap className={styles.assetTags}>
+            {source && Object.values(source.assets).map((asset) => (
+              <Tag key={asset.id} color={asset.origin === 'SUBMISSION' ? 'purple' : 'default'}>
+                {assetLabels[asset.type]} · {originLabels[asset.origin]}
+              </Tag>
+            ))}
+          </Space>
+        </div>
+        {krlLoading && <Typography.Text type="secondary">正在读取 KRL…</Typography.Text>}
+      </Space>
+    </ProCard>
+  );
+}
+
+type ReviewPreviewSourceKey = ReturnType<typeof buildReviewPreviewSources>[number]['key'];

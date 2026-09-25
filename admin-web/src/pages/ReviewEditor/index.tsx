@@ -42,6 +42,7 @@ import {
   type ReviewTagRow,
 } from '@/features/reviews/form-model';
 import { listTags, type TagView } from '@/features/tags/api';
+import KirakaraReviewPlayer from '@/components/KirakaraReviewPlayer';
 import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
 import { submissionTypeLabels } from '@/features/submissions/labels';
 
@@ -513,6 +514,8 @@ export default function ReviewEditorPage() {
               : '本次只修改元数据，沿用原媒体 revision。'}
           />
         )}
+
+        <KirakaraReviewPlayer detail={detail} />
 
         <ProCard split="vertical" gutter={16}>
           <ProCard>
