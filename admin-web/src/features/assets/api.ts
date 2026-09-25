@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/features/api/errors';
 import { ensureCsrfCookie } from '@/features/auth/api';
 import { readCsrfToken } from '@/features/auth/csrf';
 import { registerExternalAsset as registerExternalAssetRequest } from '@/services/kirakara/externalAssetController';
@@ -85,7 +86,10 @@ function putFile(
         onProgress?.(100);
         resolve();
       } else {
-        reject(new Error(`资源上传失败（HTTP ${request.status}）`));
+        reject(new Error(apiErrorMessage(
+          request.responseText,
+          `资源上传失败（HTTP ${request.status}）`,
+        )));
       }
     };
     request.onerror = () => reject(new Error(
@@ -105,13 +109,18 @@ export async function uploadSubmissionResource(
   onProgress?: (percent: number) => void,
 ): Promise<SubmissionResourceView> {
   await ensureCsrfCookie();
-  const prepared = await prepareUploadRequest({
-    submissionId,
-    assetType,
-    originalFilename: file.name,
-    mimeType: file.type || 'application/octet-stream',
-    size: file.size,
-  });
+  let prepared: API.PreparedUploadResponse;
+  try {
+    prepared = await prepareUploadRequest({
+      submissionId,
+      assetType,
+      originalFilename: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      size: file.size,
+    });
+  } catch (error) {
+    throw new Error(apiErrorMessage(error, '无法准备资源上传'), { cause: error });
+  }
   const uploadId = required(prepared.uploadId, '准备上传响应缺少会话 ID');
   const uploadUrl = required(prepared.uploadUrl, '准备上传响应缺少目标 URL');
   await putFile(
@@ -122,12 +131,20 @@ export async function uploadSubmissionResource(
     onProgress,
   );
   await ensureCsrfCookie();
-  return toSubmissionResource(await confirmUploadRequest({ uploadId }));
+  try {
+    return toSubmissionResource(await confirmUploadRequest({ uploadId }));
+  } catch (error) {
+    throw new Error(apiErrorMessage(error, '无法确认已上传资源'), { cause: error });
+  }
 }
 
 export async function registerExternalResource(
   input: ExternalResourceInput,
 ): Promise<SubmissionResourceView> {
   await ensureCsrfCookie();
-  return toSubmissionResource(await registerExternalAssetRequest(input));
+  try {
+    return toSubmissionResource(await registerExternalAssetRequest(input));
+  } catch (error) {
+    throw new Error(apiErrorMessage(error, '无法登记外部资源'), { cause: error });
+  }
 }

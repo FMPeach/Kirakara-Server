@@ -189,6 +189,43 @@ class StorageUploadIT {
     }
 
     @Test
+    void letsSubmitterPrepareAReplacementForTheirOwnSongEditWorkOrder() throws Exception {
+        long songId = jdbcClient.sql("""
+                INSERT INTO songs (title, artist_line, cover_color, status)
+                VALUES ('Existing song', 'Existing artist', '78909C', 'PUBLISHED')
+                RETURNING id
+                """)
+                .query(Long.class)
+                .single();
+        LoginSession submitter = login("submitter");
+        Cookie csrf = csrf(submitter.sessionCookie());
+        String opened = postJson(
+                "/api/manage/submissions/song/" + songId + "/edit",
+                null,
+                submitter.sessionCookie(),
+                csrf);
+        JsonNode openedJson = objectMapper.readTree(opened);
+        String submissionId = openedJson.get("submission").get("id").asString();
+        assertThat(openedJson.get("submission").get("type").asString())
+                .isEqualTo("UPDATE_SONG");
+
+        PrepareUploadRequest replacement = new PrepareUploadRequest(
+                submissionId,
+                AssetType.video,
+                "replacement.mp4",
+                "video/mp4",
+                1234L);
+        mockMvc.perform(post("/api/manage/uploads/prepare")
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(replacement)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assetType").value("video"))
+                .andExpect(jsonPath("$.provider").value("local"));
+    }
+
+    @Test
     void letsOnlyAdministratorsConfigureS3AndProducesDirectPresignedPut() throws Exception {
         LoginSession submitter = login("submitter");
         Cookie submitterCsrf = csrf(submitter.sessionCookie());

@@ -8,6 +8,7 @@ import {
 import { history } from '@umijs/max';
 import { App, Button, Grid, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
+import { apiErrorMessage } from '@/features/api/errors';
 import {
   beginSongEdit,
   deleteSubmission,
@@ -50,8 +51,8 @@ export default function SubmissionsPage() {
     try {
       const detail = await beginSongEdit(songId);
       history.push(`/submissions/${detail.submission.id}`);
-    } catch {
-      message.error('无法打开歌曲编辑，请重试');
+    } catch (error) {
+      message.error(apiErrorMessage(error, '无法打开歌曲编辑，请重试'));
     } finally {
       setWorkingId(undefined);
     }
@@ -62,8 +63,8 @@ export default function SubmissionsPage() {
     try {
       await reopenSubmission(submissionId);
       history.push(`/submissions/${submissionId}`);
-    } catch {
-      message.error('无法重新编辑这份投稿，请刷新后重试');
+    } catch (error) {
+      message.error(apiErrorMessage(error, '无法重新编辑这份投稿，请刷新后重试'));
     } finally {
       setWorkingId(undefined);
     }

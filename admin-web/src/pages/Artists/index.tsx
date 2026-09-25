@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { history, Link } from '@umijs/max';
 import { App, Button, Drawer, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
+import { apiErrorMessage } from '@/features/api/errors';
 import {
   createArtist,
   deleteArtist,
@@ -273,8 +274,8 @@ export default function ArtistsPage() {
     try {
       const detail = await beginSongEdit(songId);
       history.push(`/submissions/${detail.submission.id}`);
-    } catch {
-      message.error('无法打开歌曲编辑，请重试');
+    } catch (error) {
+      message.error(apiErrorMessage(error, '无法打开歌曲编辑，请重试'));
     } finally {
       setOpeningSongId(undefined);
     }

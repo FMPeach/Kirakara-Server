@@ -16,6 +16,7 @@ import {
 import { history, useAccess } from '@umijs/max';
 import { App, Button, Drawer, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { apiErrorMessage } from '@/features/api/errors';
 import { beginSongEdit } from '@/features/submissions/api';
 import {
   activateSongRevision,
@@ -251,8 +252,8 @@ export default function SongsPage() {
     try {
       const detail = await beginSongEdit(songId);
       history.push(`/submissions/${detail.submission.id}`);
-    } catch {
-      message.error('无法打开歌曲编辑，请重试');
+    } catch (error) {
+      message.error(apiErrorMessage(error, '无法打开歌曲编辑，请重试'));
     } finally {
       setOpeningSongId(undefined);
     }

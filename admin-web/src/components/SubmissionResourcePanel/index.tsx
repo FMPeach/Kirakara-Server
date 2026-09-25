@@ -224,8 +224,10 @@ export default function SubmissionResourcePanel({
                   await onChanged();
                   message.success('外部资源已通过 HEAD 检查并登记');
                   return true;
-                } catch {
-                  message.error('登记失败；地址必须公开可访问、返回 Content-Length，且不能指向内网');
+                } catch (error) {
+                  message.error(error instanceof Error
+                    ? error.message
+                    : '登记失败；地址必须公开可访问、返回 Content-Length，且不能指向内网');
                   return false;
                 }
               }}

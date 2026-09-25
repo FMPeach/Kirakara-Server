@@ -39,10 +39,13 @@ import {
 
 class FakeXmlHttpRequest {
   static instances: FakeXmlHttpRequest[] = [];
+  static nextStatus = 204;
+  static nextResponseText = '';
 
   method = '';
   url = '';
-  status = 204;
+  status = FakeXmlHttpRequest.nextStatus;
+  responseText = FakeXmlHttpRequest.nextResponseText;
   withCredentials = false;
   headers = new Map<string, string>();
   upload: { onprogress?: (event: ProgressEvent) => void } = {};
@@ -77,6 +80,8 @@ describe('storage feature adapters', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     FakeXmlHttpRequest.instances = [];
+    FakeXmlHttpRequest.nextStatus = 204;
+    FakeXmlHttpRequest.nextResponseText = '';
     vi.stubGlobal('XMLHttpRequest', FakeXmlHttpRequest);
   });
 
@@ -202,6 +207,48 @@ describe('storage feature adapters', () => {
     expect(direct.withCredentials).toBe(false);
     expect(direct.headers.has('X-XSRF-TOKEN')).toBe(false);
     expect(direct.headers.get('Content-Type')).toBe('video/mp4');
+  });
+
+  it('preserves the backend reason when preparing an upload is rejected', async () => {
+    vi.mocked(prepareUpload).mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          code: 'invalid_asset',
+          message: '资源 MIME 类型与 video 不匹配',
+        },
+      },
+    });
+
+    await expect(uploadSubmissionResource(
+      '17',
+      'video',
+      new File(['not-video'], 'background.bin', { type: 'application/pdf' }),
+    )).rejects.toThrow('资源 MIME 类型与 video 不匹配');
+    expect(FakeXmlHttpRequest.instances).toHaveLength(0);
+  });
+
+  it('preserves the backend reason when a local PUT is rejected', async () => {
+    vi.mocked(prepareUpload).mockResolvedValue({
+      uploadId: '00000000-0000-0000-0000-000000000003',
+      assetType: 'video',
+      provider: 'local',
+      method: 'PUT',
+      uploadUrl: '/api/manage/uploads/local/test',
+      headers: { 'Content-Type': 'video/mp4' },
+    });
+    FakeXmlHttpRequest.nextStatus = 400;
+    FakeXmlHttpRequest.nextResponseText = JSON.stringify({
+      code: 'upload_size_mismatch',
+      message: '请求体大小与准备上传时声明的大小不一致',
+    });
+
+    await expect(uploadSubmissionResource(
+      '17',
+      'video',
+      new File(['video'], 'background.mp4', { type: 'video/mp4' }),
+    )).rejects.toThrow('请求体大小与准备上传时声明的大小不一致');
+    expect(confirmUpload).not.toHaveBeenCalled();
   });
 
   it('maps external registrations without inventing a hash', async () => {

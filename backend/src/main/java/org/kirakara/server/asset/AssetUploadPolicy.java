@@ -47,7 +47,7 @@ public class AssetUploadPolicy {
             case krl -> KRL_MIME_TYPES.contains(normalizedMime);
         };
         if (!accepted) {
-            throw invalid("资源 MIME 类型与 " + type + " 不匹配");
+            throw invalid(type + " 资源不接受 MIME 类型 “" + normalizedMime + "”");
         }
     }
 
