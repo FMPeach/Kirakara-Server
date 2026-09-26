@@ -36,6 +36,11 @@ import {
   selectActiveLines,
   type KrlProject,
 } from '@/features/player/project';
+import {
+  isAdtsAudio,
+  parseAdtsDuration,
+  resolvePreviewDuration,
+} from '@/features/player/playback';
 import styles from './index.module.css';
 
 interface Props {
@@ -101,6 +106,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   const vocal = source?.assets.vocal;
   const inst = source?.assets.inst;
   const audio = audioTrack === 'vocal' ? vocal : inst;
+  const audioRequiresProbe = isAdtsAudio(audio?.mimeType, audio?.uri);
 
   useEffect(() => {
     if (!sources.some((item) => item.key === sourceKey)) {
@@ -212,6 +218,50 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
       videoRef.current.currentTime = Math.min(clamped, videoRef.current.duration);
     }
   }, []);
+
+  const applyDuration = useCallback((nextDuration: number) => {
+    setDuration((current) => current === nextDuration ? current : nextDuration);
+    if (nextDuration <= 0) {
+      return;
+    }
+    const nextTime = Math.min(timeRef.current, nextDuration);
+    if (nextTime !== timeRef.current) {
+      timeRef.current = nextTime;
+      setTime(nextTime);
+    }
+    setMediaTime(nextTime);
+  }, [setMediaTime]);
+
+  useEffect(() => {
+    if (!audio || !audioRequiresProbe) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch(audio.uri, {
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const probedDuration = parseAdtsDuration(await response.arrayBuffer());
+        if (!controller.signal.aborted) {
+          applyDuration(resolvePreviewDuration({
+            audioExpected: true,
+            audioRequiresProbe: true,
+            probedAudioDuration: probedDuration,
+          }));
+        }
+      } catch (error) {
+        if ((error as { name?: string }).name !== 'AbortError') {
+          setMediaError(`${assetLabels[audioTrack]}音轨实际时长读取失败`);
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [applyDuration, audio?.uri, audioRequiresProbe, audioTrack]);
 
   const playMedia = useCallback(async (startTime: number) => {
     setMediaTime(startTime);
@@ -342,13 +392,28 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   const timelineMin = project?.timelineMin ?? 0;
   const hasPlayableMedia = Boolean(audio || video);
 
-  const updateDuration = () => {
-    const master = audioRef.current ?? videoRef.current;
-    if (master && Number.isFinite(master.duration)) {
-      setDuration(master.duration);
-      setMediaTime(timeRef.current);
+  const updateAudioDuration = useCallback(() => {
+    if (audioRequiresProbe) {
+      return;
     }
-  };
+    const nextDuration = resolvePreviewDuration({
+      audioExpected: Boolean(audio),
+      audioRequiresProbe: false,
+      browserAudioDuration: audioRef.current?.duration,
+    });
+    applyDuration(nextDuration);
+  }, [applyDuration, audio, audioRequiresProbe]);
+
+  const updateVideoDuration = useCallback(() => {
+    if (audio) {
+      return;
+    }
+    applyDuration(resolvePreviewDuration({
+      audioExpected: false,
+      audioRequiresProbe: false,
+      videoDuration: videoRef.current?.duration,
+    }));
+  }, [applyDuration, audio]);
 
   const openFullscreen = async () => {
     try {
@@ -415,7 +480,8 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
                 preload="metadata"
                 ref={videoRef}
                 src={video.uri}
-                onDurationChange={updateDuration}
+                onDurationChange={updateVideoDuration}
+                onLoadedMetadata={updateVideoDuration}
                 onError={() => setMediaError('背景视频加载失败')}
               />
             )}
@@ -466,7 +532,8 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
             preload="metadata"
             ref={audioRef}
             src={audio.uri}
-            onDurationChange={updateDuration}
+            onDurationChange={updateAudioDuration}
+            onLoadedMetadata={updateAudioDuration}
             onError={() => setMediaError(`${assetLabels[audioTrack]}音轨加载失败`)}
           />
         )}
@@ -487,7 +554,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
             max={duration || 0}
             min={timelineMin}
             step={0.01}
-            tooltip={{ formatter: (value) => formatTime(value ?? 0) }}
+            tooltip={{ formatter: null }}
             value={Math.max(timelineMin, Math.min(duration || 0, time))}
             onChange={seek}
           />
@@ -512,7 +579,14 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
           />
           <Space size={8} className={styles.volume}>
             <Typography.Text>音量</Typography.Text>
-            <Slider min={0} max={1} step={0.01} value={volume} onChange={setVolume} />
+            <Slider
+              min={0}
+              max={1}
+              step={0.01}
+              tooltip={{ formatter: null }}
+              value={volume}
+              onChange={setVolume}
+            />
           </Space>
           <Space size={[4, 4]} wrap className={styles.assetTags}>
             {source && Object.values(source.assets).map((asset) => (
