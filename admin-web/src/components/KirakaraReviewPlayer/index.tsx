@@ -507,9 +507,12 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
       audioTrackRef.current = nextTrack;
       setAudioTrack(nextTrack);
     };
+    const shouldResume = currentAudio
+      ? !currentAudio.paused
+      : Boolean(videoRef.current && !videoRef.current.paused);
     const requestId = playRequestRef.current + 1;
     playRequestRef.current = requestId;
-    if (!playingRef.current || preludeClockRef.current.active || !nextAudio) {
+    if (!shouldResume || preludeClockRef.current.active || !nextAudio) {
       currentAudio?.pause();
       selectTrack();
       return;
