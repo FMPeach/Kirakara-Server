@@ -24,19 +24,23 @@ public class ManagedStorageObjectDeletionService {
     public int deleteSongObjects(long songId) {
         List<ManagedStorageObject> objects = repository.findDeletableForSong(songId);
         for (ManagedStorageObject object : objects) {
-            try {
-                if (object.storageMode() == StorageMode.LOCAL) {
-                    localStorage.delete(object.objectKey());
-                } else {
-                    s3Storage.delete(object);
-                }
-            } catch (IOException | SdkException exception) {
-                throw new IllegalStateException("媒体对象删除失败", exception);
-            }
+            deleteObject(object);
         }
         repository.markDeleted(objects.stream()
                 .map(ManagedStorageObject::uploadSessionId)
                 .toList());
         return objects.size();
+    }
+
+    void deleteObject(ManagedStorageObject object) {
+        try {
+            if (object.storageMode() == StorageMode.LOCAL) {
+                localStorage.delete(object.objectKey());
+            } else {
+                s3Storage.delete(object);
+            }
+        } catch (IOException | SdkException exception) {
+            throw new IllegalStateException("媒体对象删除失败", exception);
+        }
     }
 }

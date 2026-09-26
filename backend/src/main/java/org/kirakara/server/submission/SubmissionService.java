@@ -13,6 +13,7 @@ import java.util.Set;
 import org.kirakara.server.artist.ArtistQueryService;
 import org.kirakara.server.artist.ArtistRepository;
 import org.kirakara.server.artist.ArtistSuggestion;
+import org.kirakara.server.asset.DraftUploadCleanupService;
 import org.kirakara.server.audit.AuditLogService;
 import org.kirakara.server.auth.AuthenticatedUser;
 import org.kirakara.server.category.CategoryRepository;
@@ -43,6 +44,7 @@ public class SubmissionService {
     private final SongRepository songRepository;
     private final ArtistLineKeywordExtractor keywordExtractor;
     private final AuditLogService auditLogService;
+    private final DraftUploadCleanupService draftUploadCleanupService;
 
     public SubmissionService(
             SubmissionRepository repository,
@@ -52,7 +54,8 @@ public class SubmissionService {
             TagRepository tagRepository,
             SongRepository songRepository,
             ArtistLineKeywordExtractor keywordExtractor,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            DraftUploadCleanupService draftUploadCleanupService) {
         this.repository = repository;
         this.artistRepository = artistRepository;
         this.artistQueryService = artistQueryService;
@@ -61,6 +64,7 @@ public class SubmissionService {
         this.songRepository = songRepository;
         this.keywordExtractor = keywordExtractor;
         this.auditLogService = auditLogService;
+        this.draftUploadCleanupService = draftUploadCleanupService;
     }
 
     @Transactional
@@ -246,6 +250,7 @@ public class SubmissionService {
                     "已通过或已发布的投稿不能删除");
         }
         repository.markDeleted(id);
+        draftUploadCleanupService.scheduleForDeletedSubmission(id);
         auditLogService.record(
                 actor,
                 "SUBMISSION_DELETED",

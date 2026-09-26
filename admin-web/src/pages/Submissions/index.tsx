@@ -73,7 +73,8 @@ export default function SubmissionsPage() {
   const confirmDelete = (submission: SubmissionSummaryView) => {
     modal.confirm({
       title: `删除“${submission.title || '未命名草稿'}”？`,
-      content: '投稿将从你的列表和审核队列撤下，无法在页面恢复；已上传的媒体对象暂不会物理清除。',
+      content:
+        '投稿将从你的列表和审核队列撤下，无法在页面恢复；仅属于该草稿且未被曲库引用的上传文件，会在上传地址失效并经过安全等待期后清理。',
       okText: '删除投稿',
       okButtonProps: { danger: true },
       onOk: async () => {

@@ -2,6 +2,7 @@ package org.kirakara.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.kirakara.server.asset.AssetType;
 import org.kirakara.server.asset.ConfirmUploadRequest;
+import org.kirakara.server.asset.DraftUploadCleanupWorker;
 import org.kirakara.server.asset.PrepareUploadRequest;
 import org.kirakara.server.asset.RegisterExternalResourceRequest;
 import org.kirakara.server.asset.StorageMode;
@@ -78,6 +80,9 @@ class StorageUploadIT {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private DraftUploadCleanupWorker draftUploadCleanupWorker;
 
     private MockMvc mockMvc;
 
@@ -223,6 +228,111 @@ class StorageUploadIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.assetType").value("video"))
                 .andExpect(jsonPath("$.provider").value("local"));
+    }
+
+    @Test
+    void purgesDeletedDraftUploadsWithoutTouchingPublishedSongMedia() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie csrf = csrf(submitter.sessionCookie());
+
+        long songId = insertSong("Published song");
+        String sourceSubmissionId = createDraft(submitter.sessionCookie(), csrf);
+        JsonNode sourceFile = uploadLocal(
+                sourceSubmissionId,
+                AssetType.vocal,
+                "published-vocal.m4a",
+                "audio/mp4",
+                "published-vocal".getBytes(StandardCharsets.UTF_8),
+                submitter,
+                csrf);
+        UUID sourceUploadId = uploadId(sourceSubmissionId, AssetType.vocal);
+        long revisionId = publishAsset(
+                songId, Long.parseLong(sourceSubmissionId), sourceFile, sourceUploadId);
+
+        String opened = postJson(
+                "/api/manage/submissions/song/" + songId + "/edit",
+                null,
+                submitter.sessionCookie(),
+                csrf);
+        String editSubmissionId = objectMapper.readTree(opened)
+                .get("submission").get("id").asString();
+        JsonNode replacementFile = uploadLocal(
+                editSubmissionId,
+                AssetType.video,
+                "replacement.mp4",
+                "video/mp4",
+                "draft-replacement".getBytes(StandardCharsets.UTF_8),
+                submitter,
+                csrf);
+        UUID replacementUploadId = uploadId(editSubmissionId, AssetType.video);
+        Path sourcePath = localPath(sourceFile);
+        Path replacementPath = localPath(replacementFile);
+
+        mockMvc.perform(delete("/api/manage/submissions/{id}", editSubmissionId)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent());
+        makeCleanupDue(editSubmissionId);
+
+        assertThat(draftUploadCleanupWorker.purgeDueUploads()).isEqualTo(1);
+        assertThat(Files.exists(replacementPath)).isFalse();
+        assertThat(uploadState(replacementUploadId)).isEqualTo("DELETED");
+        assertThat(cleanupState(replacementUploadId)).isEqualTo("PURGED");
+
+        assertThat(Files.exists(sourcePath)).isTrue();
+        assertThat(uploadState(sourceUploadId)).isEqualTo("CONFIRMED");
+        assertThat(jdbcClient.sql("SELECT status FROM songs WHERE id = :songId")
+                .param("songId", songId)
+                .query(String.class)
+                .single()).isEqualTo("PUBLISHED");
+        assertThat(jdbcClient.sql("""
+                        SELECT count(*)
+                        FROM asset_locations location
+                        JOIN assets asset ON asset.id = location.asset_id
+                        WHERE asset.song_revision_id = :revisionId
+                          AND location.enabled
+                        """)
+                .param("revisionId", revisionId)
+                .query(Long.class)
+                .single()).isEqualTo(1);
+    }
+
+    @Test
+    void protectsDeletedDraftUploadWhenCatalogStillReferencesItsUri() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie csrf = csrf(submitter.sessionCookie());
+        String submissionId = createDraft(submitter.sessionCookie(), csrf);
+        JsonNode uploadedFile = uploadLocal(
+                submissionId,
+                AssetType.video,
+                "catalog-video.mp4",
+                "video/mp4",
+                "catalog-video".getBytes(StandardCharsets.UTF_8),
+                submitter,
+                csrf);
+        UUID uploadId = uploadId(submissionId, AssetType.video);
+        Path uploadedPath = localPath(uploadedFile);
+
+        long songId = insertSong("Protected song");
+        publishAsset(songId, null, uploadedFile, null);
+        mockMvc.perform(delete("/api/manage/submissions/{id}", submissionId)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent());
+        makeCleanupDue(submissionId);
+
+        assertThat(draftUploadCleanupWorker.purgeDueUploads()).isZero();
+        assertThat(Files.exists(uploadedPath)).isTrue();
+        assertThat(uploadState(uploadId)).isEqualTo("CONFIRMED");
+        assertThat(cleanupState(uploadId)).isEqualTo("PROTECTED");
+        assertThat(jdbcClient.sql("""
+                        SELECT last_error
+                        FROM draft_upload_cleanup_requests
+                        WHERE upload_session_id = :uploadId
+                        """)
+                .param("uploadId", uploadId)
+                .query(String.class)
+                .single()).contains("曲库");
     }
 
     @Test
@@ -389,6 +499,138 @@ class StorageUploadIT {
                 login.sessionCookie(),
                 csrf);
         return objectMapper.readTree(confirmed);
+    }
+
+    private long insertSong(String title) {
+        return jdbcClient.sql("""
+                INSERT INTO songs (title, artist_line, cover_color, status)
+                VALUES (:title, 'Test Artist', '78909C', 'PUBLISHED')
+                RETURNING id
+                """)
+                .param("title", title)
+                .query(Long.class)
+                .single();
+    }
+
+    private long publishAsset(
+            long songId,
+            Long sourceSubmissionId,
+            JsonNode file,
+            UUID uploadSessionId) {
+        long revisionId = jdbcClient.sql("""
+                INSERT INTO song_revisions (
+                    song_id, revision_number, status, source_submission_id, published_at
+                ) VALUES (
+                    :songId, 1, 'PUBLISHED', :sourceSubmissionId, CURRENT_TIMESTAMP
+                )
+                RETURNING id
+                """)
+                .param("songId", songId)
+                .param("sourceSubmissionId", sourceSubmissionId)
+                .query(Long.class)
+                .single();
+        long assetId = jdbcClient.sql("""
+                INSERT INTO assets (
+                    song_revision_id, type, version, mime_type, size, sha256, state
+                ) VALUES (
+                    :revisionId, :type, 1, :mimeType, :size, :sha256, 'READY'
+                )
+                RETURNING id
+                """)
+                .param("revisionId", revisionId)
+                .param("type", file.get("type").asString())
+                .param("mimeType", file.get("mimeType").asString())
+                .param("size", file.get("size").asLong())
+                .param("sha256", file.get("sha256").asString())
+                .query(Long.class)
+                .single();
+        jdbcClient.sql("""
+                INSERT INTO asset_locations (
+                    asset_id, provider, uri, priority, enabled, upload_session_id
+                ) VALUES (
+                    :assetId, :provider, :uri, 0, TRUE, :uploadSessionId
+                )
+                """)
+                .param("assetId", assetId)
+                .param("provider", file.get("provider").asString())
+                .param("uri", file.get("uri").asString())
+                .param("uploadSessionId", uploadSessionId)
+                .update();
+        jdbcClient.sql("""
+                UPDATE songs
+                SET current_revision_id = :revisionId
+                WHERE id = :songId
+                """)
+                .param("revisionId", revisionId)
+                .param("songId", songId)
+                .update();
+        if (sourceSubmissionId != null) {
+            jdbcClient.sql("""
+                    UPDATE submissions
+                    SET status = 'PUBLISHED', result_song_id = :songId,
+                        published_revision_id = :revisionId
+                    WHERE id = :submissionId
+                    """)
+                    .param("songId", songId)
+                    .param("revisionId", revisionId)
+                    .param("submissionId", sourceSubmissionId)
+                    .update();
+        }
+        return revisionId;
+    }
+
+    private UUID uploadId(String submissionId, AssetType type) {
+        return jdbcClient.sql("""
+                SELECT id
+                FROM upload_sessions
+                WHERE submission_id = :submissionId AND asset_type = :assetType
+                ORDER BY created_at DESC
+                LIMIT 1
+                """)
+                .param("submissionId", Long.parseLong(submissionId))
+                .param("assetType", type.name())
+                .query(UUID.class)
+                .single();
+    }
+
+    private Path localPath(JsonNode file) {
+        String uri = file.get("uri").asString();
+        return LOCAL_ROOT.resolve(uri.substring("/media/".length()));
+    }
+
+    private void makeCleanupDue(String submissionId) {
+        jdbcClient.sql("""
+                UPDATE submissions
+                SET deleted_at = CURRENT_TIMESTAMP - INTERVAL '4 days'
+                WHERE id = :submissionId
+                """)
+                .param("submissionId", Long.parseLong(submissionId))
+                .update();
+        jdbcClient.sql("""
+                UPDATE upload_sessions
+                SET expires_at = CURRENT_TIMESTAMP - INTERVAL '4 days'
+                WHERE submission_id = :submissionId
+                """)
+                .param("submissionId", Long.parseLong(submissionId))
+                .update();
+    }
+
+    private String uploadState(UUID uploadId) {
+        return jdbcClient.sql("SELECT state FROM upload_sessions WHERE id = :uploadId")
+                .param("uploadId", uploadId)
+                .query(String.class)
+                .single();
+    }
+
+    private String cleanupState(UUID uploadId) {
+        return jdbcClient.sql("""
+                SELECT state
+                FROM draft_upload_cleanup_requests
+                WHERE upload_session_id = :uploadId
+                """)
+                .param("uploadId", uploadId)
+                .query(String.class)
+                .single();
     }
 
     private String createDraft(Cookie session, Cookie csrf) throws Exception {
