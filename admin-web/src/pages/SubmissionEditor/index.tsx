@@ -29,6 +29,7 @@ import {
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiErrorMessage } from '@/features/api/errors';
 import { listCategories } from '@/features/categories/api';
 import { resolveTagEntry } from '@/features/tags/api';
 import {
@@ -268,7 +269,7 @@ export default function SubmissionEditorPage() {
     try {
       await action();
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '操作失败，请检查输入');
+      message.error(apiErrorMessage(error, '操作失败，请检查输入'));
     } finally {
       setWorking(false);
     }

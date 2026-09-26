@@ -29,7 +29,7 @@ describe('submission form model', () => {
         ],
         categoryIds: ['8', '8'],
         tagValues: [tagValue('20')],
-        searchHints: ['  internet ', 'internet', '电波'],
+        searchHints: ['  Internet ', 'internet', 'ＮＡＮＡ', 'nana', '电波'],
       },
       resolveTag,
     );
@@ -47,6 +47,7 @@ describe('submission form model', () => {
     expect(draft.coverColor).toBe('12abEF');
     expect(draft.categoryIds).toEqual(['8']);
     expect(draft.tags).toHaveLength(1);
+    expect(draft.searchHints).toEqual(['Internet', 'ＮＡＮＡ', '电波']);
     expect(resolveTag).toHaveBeenCalledWith('tag:20');
   });
 

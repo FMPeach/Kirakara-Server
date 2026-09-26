@@ -461,10 +461,72 @@ class SubmissionWorkflowIT {
                 .isNotEqualTo(id);
     }
 
+    @Test
+    void songEditCanRoundTripSearchHintsThatOnlyDifferByCase() throws Exception {
+        long songId = insertSong();
+        linkSongArtist(songId, aiobahnId);
+        linkSongCategory(songId, categoryId);
+        linkSongTag(songId, activeTagId);
+        jdbcClient.sql("""
+                INSERT INTO song_search_hints (song_id, value, sort_order)
+                VALUES (:songId, 'Nanatsukaze', 0), (:songId, 'nanatsukaze', 1)
+                """)
+                .param("songId", songId)
+                .update();
+        LoginSession owner = login("submitter");
+        Cookie csrf = csrf(owner.sessionCookie());
+        String opened = postJson(
+                "/api/manage/submissions/song/" + songId + "/edit",
+                null,
+                owner.sessionCookie(),
+                csrf);
+        String id = objectMapper.readTree(opened).get("submission").get("id").asString();
+        assertThat(objectMapper.readTree(opened).get("searchHints").size()).isEqualTo(2);
+
+        patchJson(
+                "/api/manage/submissions/{id}",
+                id,
+                draft(
+                        List.of(new SubmissionArtistInput(
+                                aiobahnId,
+                                "creator",
+                                true,
+                                SubmissionMatchSource.USER,
+                                null)),
+                        aiobahnId,
+                        List.of(new SubmissionTagInput(
+                                activeTagId,
+                                "Future Bass",
+                                SubmissionTagResolution.MATCHED)),
+                        List.of("Nanatsukaze", "nanatsukaze")),
+                owner.sessionCookie(),
+                csrf)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.searchHints.length()").value(1))
+                .andExpect(jsonPath("$.searchHints[0]").value("Nanatsukaze"));
+        mockMvc.perform(post("/api/manage/submissions/{id}/submit", id)
+                        .cookie(owner.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submission.status").value("SUBMITTED"));
+    }
+
     private SubmissionDraftRequest draft(
             List<SubmissionArtistInput> artists,
             String primaryArtistId,
             List<SubmissionTagInput> tags) {
+        return draft(
+                artists,
+                primaryArtistId,
+                tags,
+                List.of("Kira Kira", "电波"));
+    }
+
+    private SubmissionDraftRequest draft(
+            List<SubmissionArtistInput> artists,
+            String primaryArtistId,
+            List<SubmissionTagInput> tags,
+            List<String> searchHints) {
         return new SubmissionDraftRequest(
                 "Phase 4 song",
                 ARTIST_LINE,
@@ -474,7 +536,7 @@ class SubmissionWorkflowIT {
                 artists,
                 List.of(categoryId),
                 tags,
-                List.of("Kira Kira", "电波"));
+                searchHints);
     }
 
     private org.springframework.test.web.servlet.ResultActions patchJson(

@@ -397,10 +397,7 @@ public class SubmissionService {
                 throw badRequest(
                         "submission_search_hint_blank", "搜索提示不能为空");
             }
-            if (unique.putIfAbsent(normalized, value) != null) {
-                throw badRequest(
-                        "submission_search_hint_duplicate", "搜索提示不能重复");
-            }
+            unique.putIfAbsent(normalized, value);
         }
         return new ArrayList<>(unique.values());
     }

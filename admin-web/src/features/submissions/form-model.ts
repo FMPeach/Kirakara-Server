@@ -33,6 +33,18 @@ export function tagValue(id: string): string {
   return `${TAG_VALUE_PREFIX}${id}`;
 }
 
+function uniqueSearchHints(values: string[]): string[] {
+  const unique = new Map<string, string>();
+  values.forEach((input) => {
+    const value = input.trim();
+    const normalized = value.normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
+    if (normalized && !unique.has(normalized)) {
+      unique.set(normalized, value);
+    }
+  });
+  return [...unique.values()];
+}
+
 export async function buildSubmissionDraft(
   values: SubmissionFormValues,
   resolveTagValue: ResolveTagValue,
@@ -65,8 +77,6 @@ export async function buildSubmissionDraft(
       })),
     categoryIds: [...new Set(values.categoryIds ?? [])],
     tags,
-    searchHints: [...new Set(
-      (values.searchHints ?? []).map((value) => value.trim()).filter(Boolean),
-    )],
+    searchHints: uniqueSearchHints(values.searchHints ?? []),
   };
 }
