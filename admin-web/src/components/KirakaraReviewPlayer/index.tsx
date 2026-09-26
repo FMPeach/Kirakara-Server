@@ -693,7 +693,6 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
             ref={stageShellRef}
             role="button"
             tabIndex={0}
-            title="播放/暂停（空格）"
             onClick={togglePlayback}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.code === 'Space') {
@@ -802,10 +801,12 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
 
           <div className={styles.controls}>
             <Button
+              aria-keyshortcuts="Space"
               aria-label={playing ? '暂停' : '播放'}
               className={styles.playButton}
               disabled={!hasPlayableMedia}
               icon={playing ? <PauseCircleFilled /> : <PlayCircleFilled />}
+              title={playing ? '暂停（空格）' : '播放（空格）'}
               type="text"
               onClick={playing ? stop : start}
             />
@@ -892,10 +893,12 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
             />
             <div className={styles.fullscreenControlRow}>
               <Button
+                aria-keyshortcuts="Space"
                 aria-label={playing ? '暂停' : '播放'}
                 className={styles.fullscreenPlayButton}
                 disabled={!hasPlayableMedia}
                 icon={playing ? <PauseCircleFilled /> : <PlayCircleFilled />}
+                title={playing ? '暂停（空格）' : '播放（空格）'}
                 type="text"
                 onClick={playing ? stop : start}
               />
