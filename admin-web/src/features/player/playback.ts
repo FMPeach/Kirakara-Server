@@ -57,6 +57,20 @@ export function isAdtsAudio(mimeType?: string, uri?: string): boolean {
   return uri?.split(/[?#]/, 1)[0].toLowerCase().endsWith('.aac') ?? false;
 }
 
+export function isExpectedPlaybackInterruption(
+  error: unknown,
+  requestId: number,
+  currentRequestId: number,
+): boolean {
+  const errorName = typeof error === 'object'
+    && error !== null
+    && 'name' in error
+    && typeof error.name === 'string'
+    ? error.name
+    : undefined;
+  return requestId !== currentRequestId || errorName === 'AbortError';
+}
+
 function isAdtsHeader(bytes: Uint8Array, offset: number): boolean {
   return offset + 7 <= bytes.length
     && bytes[offset] === 0xff

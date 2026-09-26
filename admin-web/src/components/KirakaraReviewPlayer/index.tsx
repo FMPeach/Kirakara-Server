@@ -38,6 +38,7 @@ import {
 } from '@/features/player/project';
 import {
   isAdtsAudio,
+  isExpectedPlaybackInterruption,
   parseAdtsDuration,
   resolvePreviewDuration,
 } from '@/features/player/playback';
@@ -94,6 +95,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   const vocalAudioRef = useRef<HTMLAudioElement>(null);
   const instAudioRef = useRef<HTMLAudioElement>(null);
   const frameRef = useRef<number | undefined>(undefined);
+  const playRequestRef = useRef(0);
   const timeRef = useRef(0);
   const playingRef = useRef(false);
   const audioTrackRef = useRef<AudioTrack>('vocal');
@@ -144,6 +146,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   }, [playing]);
 
   const pauseMedia = useCallback(() => {
+    playRequestRef.current += 1;
     preludeClockRef.current.active = false;
     vocalAudioRef.current?.pause();
     instAudioRef.current?.pause();
@@ -301,6 +304,8 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   ]);
 
   const playMedia = useCallback(async (startTime: number) => {
+    const requestId = playRequestRef.current + 1;
+    playRequestRef.current = requestId;
     setMediaTime(startTime);
     const activeAudio = getAudioElement(audioTrackRef.current);
     const master = activeAudio ?? videoRef.current;
@@ -310,13 +315,19 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
     }
     try {
       await master.play();
+      if (requestId !== playRequestRef.current) {
+        return;
+      }
       if (activeAudio && videoRef.current) {
         void videoRef.current.play().catch(() => undefined);
       }
       setPlaying(true);
-    } catch {
+    } catch (error) {
+      if (isExpectedPlaybackInterruption(error, requestId, playRequestRef.current)) {
+        return;
+      }
       setPlaying(false);
-      setMediaError('浏览器无法播放当前媒体格式');
+      setMediaError(activeAudio ? `${assetLabels[audioTrackRef.current]}音轨无法播放` : '背景视频无法播放');
     }
   }, [getAudioElement, setMediaTime]);
 
@@ -386,7 +397,9 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
         const activeAudio = getAudioElement(audioTrackRef.current);
         const master = activeAudio ?? videoRef.current;
         if (master) {
-          const next = master.currentTime;
+          const next = duration > 0
+            ? Math.min(master.currentTime, duration)
+            : master.currentTime;
           setTime(next);
           if (
             activeAudio
@@ -414,7 +427,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
         cancelAnimationFrame(frameRef.current);
       }
     };
-  }, [getAudioElement, playMedia, playing]);
+  }, [duration, getAudioElement, playMedia, playing]);
 
   useEffect(() => () => pauseMedia(), [pauseMedia]);
 
@@ -482,6 +495,8 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
       audioTrackRef.current = nextTrack;
       setAudioTrack(nextTrack);
     };
+    const requestId = playRequestRef.current + 1;
+    playRequestRef.current = requestId;
     if (!playingRef.current || preludeClockRef.current.active || !nextAudio) {
       currentAudio?.pause();
       selectTrack();
@@ -490,6 +505,10 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
 
     nextAudio.muted = true;
     void nextAudio.play().then(() => {
+      if (requestId !== playRequestRef.current) {
+        nextAudio.muted = false;
+        return;
+      }
       const latestTime = currentAudio?.currentTime ?? handoffTime;
       const alignedTime = authoritativeDuration
         ? Math.min(latestTime, authoritativeDuration)
@@ -500,10 +519,10 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
       currentAudio?.pause();
       nextAudio.muted = false;
       selectTrack();
-    }).catch((error: { name?: string }) => {
+    }).catch((error: unknown) => {
       nextAudio.muted = false;
       nextAudio.pause();
-      if (error.name !== 'AbortError') {
+      if (!isExpectedPlaybackInterruption(error, requestId, playRequestRef.current)) {
         setMediaError(`${assetLabels[nextTrack]}音轨无法播放`);
       }
     });

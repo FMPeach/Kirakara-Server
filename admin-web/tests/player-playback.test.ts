@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isAdtsAudio,
+  isExpectedPlaybackInterruption,
   parseAdtsDuration,
   resolvePreviewDuration,
 } from '../src/features/player/playback';
@@ -104,5 +105,19 @@ describe('review player duration authority', () => {
       audioRequiresProbe: false,
       videoDuration: 291.115,
     })).toBe(291.115);
+  });
+});
+
+describe('review player playback requests', () => {
+  it('ignores an AbortError caused by pausing or replacing playback', () => {
+    expect(isExpectedPlaybackInterruption({ name: 'AbortError' }, 3, 3)).toBe(true);
+  });
+
+  it('ignores a rejection from an obsolete playback request', () => {
+    expect(isExpectedPlaybackInterruption({ name: 'NotSupportedError' }, 2, 3)).toBe(true);
+  });
+
+  it('keeps a real failure from the current playback request', () => {
+    expect(isExpectedPlaybackInterruption({ name: 'NotSupportedError' }, 3, 3)).toBe(false);
   });
 });
