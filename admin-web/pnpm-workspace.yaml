@@ -4,3 +4,7 @@ allowBuilds:
   core-js-pure: false
   es5-ext: false
   esbuild: true
+engineStrict: false
+publicHoistPattern:
+  - umi
+strictPeerDependencies: false
