@@ -1,4 +1,5 @@
 import {
+  FullscreenExitOutlined,
   FullscreenOutlined,
   PauseCircleFilled,
   PlayCircleFilled,
@@ -90,6 +91,8 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(1);
   const [scale, setScale] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
+  const playerShellRef = useRef<HTMLDivElement>(null);
   const stageShellRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const vocalAudioRef = useRef<HTMLAudioElement>(null);
@@ -226,6 +229,15 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
     const observer = new ResizeObserver(update);
     observer.observe(shell);
     return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const updateFullscreen = () => {
+      setFullscreen(document.fullscreenElement === playerShellRef.current);
+    };
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    updateFullscreen();
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
   }, []);
 
   const setMediaTime = useCallback((nextTime: number) => {
@@ -528,11 +540,15 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
     });
   }, [audioDurations, getAudioElement, inst, vocal, volume]);
 
-  const openFullscreen = async () => {
+  const toggleFullscreen = async () => {
     try {
-      await stageShellRef.current?.requestFullscreen();
+      if (document.fullscreenElement === playerShellRef.current) {
+        await document.exitFullscreen();
+      } else {
+        await playerShellRef.current?.requestFullscreen();
+      }
     } catch {
-      message.error('无法进入全屏预览');
+      message.error(fullscreen ? '无法退出全屏预览' : '无法进入全屏预览');
     }
   };
 
@@ -570,157 +586,218 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
           />
         )}
 
-        <div className={styles.stageShell} ref={stageShellRef}>
-          <div
-            className={styles.stage}
-            style={{
-              backgroundColor: project?.config.bgColor ?? '#000000',
-              transform: `translate(-50%, -50%) scale(${scale})`,
-            }}
-          >
-            {cover && !video && (
-              <>
-                <img className={styles.coverBlur} alt="" src={cover.uri} />
-                <img className={styles.cover} alt="Cover" src={cover.uri} />
-              </>
-            )}
-            {video && (
-              <video
-                className={styles.video}
-                key={video.uri}
-                muted
-                playsInline
-                preload="metadata"
-                ref={videoRef}
-                src={video.uri}
-                onDurationChange={updateVideoDuration}
-                onLoadedMetadata={updateVideoDuration}
-                onError={() => setMediaError('背景视频加载失败')}
-              />
-            )}
-            {project && (
-              <>
-                <SongTitleLayer
-                  config={project.config}
-                  currentTime={time}
-                  backgroundImageUrl={project.titleBackgroundUrl}
+        <div className={styles.playerShell} ref={playerShellRef}>
+          <div className={styles.stageShell} ref={stageShellRef}>
+            <div
+              className={styles.stage}
+              style={{
+                backgroundColor: project?.config.bgColor ?? '#000000',
+                transform: `translate(-50%, -50%) scale(${scale})`,
+              }}
+            >
+              {cover && !video && (
+                <>
+                  <img className={styles.coverBlur} alt="" src={cover.uri} />
+                  <img className={styles.cover} alt="Cover" src={cover.uri} />
+                </>
+              )}
+              {video && (
+                <video
+                  className={styles.video}
+                  key={video.uri}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  ref={videoRef}
+                  src={video.uri}
+                  onDurationChange={updateVideoDuration}
+                  onLoadedMetadata={updateVideoDuration}
+                  onError={() => setMediaError('背景视频加载失败')}
                 />
-                {time >= 0 && activeLines.line1 && (
-                  <div
-                    className={styles.lyricLine}
-                    style={{ left: project.config.line1X, top: project.config.line1Y }}
-                  >
-                    <LyricLine
-                      line={activeLines.line1}
-                      config={project.config}
-                      currentTime={time}
-                    />
-                  </div>
-                )}
-                {time >= 0 && activeLines.line2 && (
-                  <div
-                    className={styles.lyricLine}
-                    style={{ right: project.config.line2Right, top: line2Position(project.config) }}
-                  >
-                    <LyricLine
-                      line={activeLines.line2}
-                      config={project.config}
-                      currentTime={time}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-            {!hasPlayableMedia && (
-              <div className={styles.emptyStage}>
-                <Empty description="没有可播放的音视频资源" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-              </div>
-            )}
+              )}
+              {project && (
+                <>
+                  <SongTitleLayer
+                    config={project.config}
+                    currentTime={time}
+                    backgroundImageUrl={project.titleBackgroundUrl}
+                  />
+                  {time >= 0 && activeLines.line1 && (
+                    <div
+                      className={styles.lyricLine}
+                      style={{ left: project.config.line1X, top: project.config.line1Y }}
+                    >
+                      <LyricLine
+                        line={activeLines.line1}
+                        config={project.config}
+                        currentTime={time}
+                      />
+                    </div>
+                  )}
+                  {time >= 0 && activeLines.line2 && (
+                    <div
+                      className={styles.lyricLine}
+                      style={{
+                        right: project.config.line2Right,
+                        top: line2Position(project.config),
+                      }}
+                    >
+                      <LyricLine
+                        line={activeLines.line2}
+                        config={project.config}
+                        currentTime={time}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+              {!hasPlayableMedia && (
+                <div className={styles.emptyStage}>
+                  <Empty description="没有可播放的音视频资源" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                </div>
+              )}
+            </div>
           </div>
-        </div>
 
-        {vocal && (
-          <audio
-            key={vocal.uri}
-            data-audio-track="vocal"
-            preload="auto"
-            ref={vocalAudioRef}
-            src={vocal.uri}
-            onDurationChange={() => updateAudioDuration('vocal')}
-            onLoadedMetadata={() => updateAudioDuration('vocal')}
-            onError={() => setMediaError('原唱音轨加载失败')}
-          />
-        )}
-        {inst && (
-          <audio
-            key={inst.uri}
-            data-audio-track="inst"
-            preload="auto"
-            ref={instAudioRef}
-            src={inst.uri}
-            onDurationChange={() => updateAudioDuration('inst')}
-            onLoadedMetadata={() => updateAudioDuration('inst')}
-            onError={() => setMediaError('伴奏音轨加载失败')}
-          />
-        )}
+          {vocal && (
+            <audio
+              key={vocal.uri}
+              data-audio-track="vocal"
+              preload="auto"
+              ref={vocalAudioRef}
+              src={vocal.uri}
+              onDurationChange={() => updateAudioDuration('vocal')}
+              onLoadedMetadata={() => updateAudioDuration('vocal')}
+              onError={() => setMediaError('原唱音轨加载失败')}
+            />
+          )}
+          {inst && (
+            <audio
+              key={inst.uri}
+              data-audio-track="inst"
+              preload="auto"
+              ref={instAudioRef}
+              src={inst.uri}
+              onDurationChange={() => updateAudioDuration('inst')}
+              onLoadedMetadata={() => updateAudioDuration('inst')}
+              onError={() => setMediaError('伴奏音轨加载失败')}
+            />
+          )}
 
-        <div className={styles.controls}>
-          <Button
-            aria-label={playing ? '暂停' : '播放'}
-            className={styles.playButton}
-            disabled={!hasPlayableMedia}
-            icon={playing ? <PauseCircleFilled /> : <PlayCircleFilled />}
-            type="text"
-            onClick={playing ? stop : start}
-          />
-          <Typography.Text className={styles.time}>{formatTime(time)}</Typography.Text>
-          <Slider
-            className={styles.timeline}
-            disabled={!hasPlayableMedia || duration <= 0}
-            max={duration || 0}
-            min={timelineMin}
-            step={0.01}
-            tooltip={{ formatter: null }}
-            value={Math.max(timelineMin, Math.min(duration || 0, time))}
-            onChange={seek}
-          />
-          <Typography.Text className={styles.time}>{formatTime(duration)}</Typography.Text>
-          <Button
-            aria-label="全屏预览"
-            icon={<FullscreenOutlined />}
-            type="text"
-            onClick={() => void openFullscreen()}
-          />
-        </div>
-
-        <div className={styles.options}>
-          <Segmented
-            disabled={!vocal && !inst}
-            options={[
-              { label: '原唱', value: 'vocal', disabled: !vocal },
-              { label: '伴奏', value: 'inst', disabled: !inst },
-            ]}
-            value={audioTrack}
-            onChange={(value) => switchAudioTrack(value as AudioTrack)}
-          />
-          <Space size={8} className={styles.volume}>
-            <Typography.Text>音量</Typography.Text>
+          <div className={styles.controls}>
+            <Button
+              aria-label={playing ? '暂停' : '播放'}
+              className={styles.playButton}
+              disabled={!hasPlayableMedia}
+              icon={playing ? <PauseCircleFilled /> : <PlayCircleFilled />}
+              type="text"
+              onClick={playing ? stop : start}
+            />
+            <Typography.Text className={styles.time}>{formatTime(time)}</Typography.Text>
             <Slider
-              min={0}
-              max={1}
+              className={styles.timeline}
+              disabled={!hasPlayableMedia || duration <= 0}
+              max={duration || 0}
+              min={timelineMin}
               step={0.01}
               tooltip={{ formatter: null }}
-              value={volume}
-              onChange={setVolume}
+              value={Math.max(timelineMin, Math.min(duration || 0, time))}
+              onChange={seek}
             />
-          </Space>
-          <Space size={[4, 4]} wrap className={styles.assetTags}>
-            {source && Object.values(source.assets).map((asset) => (
-              <Tag key={asset.id} color={asset.origin === 'SUBMISSION' ? 'purple' : 'default'}>
-                {assetLabels[asset.type]} · {originLabels[asset.origin]}
-              </Tag>
-            ))}
-          </Space>
+            <Typography.Text className={styles.time}>{formatTime(duration)}</Typography.Text>
+            <Button
+              aria-label={fullscreen ? '退出全屏' : '全屏预览'}
+              className={styles.fullscreenButton}
+              icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+              type="text"
+              onClick={() => void toggleFullscreen()}
+            />
+          </div>
+
+          <div className={styles.options}>
+            <Segmented
+              disabled={!vocal && !inst}
+              options={[
+                { label: '原唱', value: 'vocal', disabled: !vocal },
+                { label: '伴奏', value: 'inst', disabled: !inst },
+              ]}
+              value={audioTrack}
+              onChange={(value) => switchAudioTrack(value as AudioTrack)}
+            />
+            <Space size={8} className={styles.volume}>
+              <Typography.Text>音量</Typography.Text>
+              <Slider
+                min={0}
+                max={1}
+                step={0.01}
+                tooltip={{ formatter: null }}
+                value={volume}
+                onChange={setVolume}
+              />
+            </Space>
+            <Space size={[4, 4]} wrap className={styles.assetTags}>
+              {source && Object.values(source.assets).map((asset) => (
+                <Tag key={asset.id} color={asset.origin === 'SUBMISSION' ? 'purple' : 'default'}>
+                  {assetLabels[asset.type]} · {originLabels[asset.origin]}
+                </Tag>
+              ))}
+            </Space>
+          </div>
+
+          <div className={styles.fullscreenControls}>
+            <Slider
+              className={styles.fullscreenTimeline}
+              disabled={!hasPlayableMedia || duration <= 0}
+              max={duration || 0}
+              min={timelineMin}
+              step={0.01}
+              tooltip={{ formatter: null }}
+              value={Math.max(timelineMin, Math.min(duration || 0, time))}
+              onChange={seek}
+            />
+            <div className={styles.fullscreenControlRow}>
+              <Button
+                aria-label={playing ? '暂停' : '播放'}
+                className={styles.fullscreenPlayButton}
+                disabled={!hasPlayableMedia}
+                icon={playing ? <PauseCircleFilled /> : <PlayCircleFilled />}
+                type="text"
+                onClick={playing ? stop : start}
+              />
+              <Typography.Text className={styles.fullscreenTime}>
+                {formatTime(time)} / {formatTime(duration)}
+              </Typography.Text>
+              <Segmented
+                className={styles.fullscreenTrackControl}
+                disabled={!vocal && !inst}
+                options={[
+                  { label: '原唱', value: 'vocal', disabled: !vocal },
+                  { label: '伴奏', value: 'inst', disabled: !inst },
+                ]}
+                value={audioTrack}
+                onChange={(value) => switchAudioTrack(value as AudioTrack)}
+              />
+              <Space size={8} className={styles.fullscreenVolume}>
+                <Typography.Text>音量</Typography.Text>
+                <Slider
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  tooltip={{ formatter: null }}
+                  value={volume}
+                  onChange={setVolume}
+                />
+              </Space>
+              <span className={styles.fullscreenSpacer} />
+              <Button
+                aria-label="退出全屏"
+                className={styles.fullscreenExitButton}
+                icon={<FullscreenExitOutlined />}
+                type="text"
+                onClick={() => void toggleFullscreen()}
+              />
+            </div>
+          </div>
         </div>
         {krlLoading && <Typography.Text type="secondary">正在读取 KRL…</Typography.Text>}
       </Space>

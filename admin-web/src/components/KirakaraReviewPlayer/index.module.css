@@ -1,3 +1,20 @@
+.playerShell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.playerShell:fullscreen {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+}
+
 .stageShell {
   position: relative;
   width: min(100%, 1100px);
@@ -7,15 +24,6 @@
   border-radius: 10px;
   background: #050505;
   box-shadow: 0 0 0 1px rgb(255 255 255 / 8%);
-}
-
-.stageShell:fullscreen {
-  display: grid;
-  place-items: center;
-  width: 100vw;
-  height: 100vh;
-  border-radius: 0;
-  background: #000;
 }
 
 .stage {
@@ -98,6 +106,10 @@
   text-align: center;
 }
 
+.fullscreenButton {
+  flex: 0 0 auto;
+}
+
 .options {
   display: flex;
   align-items: center;
@@ -118,6 +130,114 @@
 .assetTags {
   flex: 1;
   justify-content: flex-end;
+}
+
+.playerShell:fullscreen .stageShell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.playerShell:fullscreen .controls,
+.playerShell:fullscreen .options {
+  display: none;
+}
+
+.fullscreenControls {
+  display: none;
+}
+
+.playerShell:fullscreen .fullscreenControls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 54px 28px 18px;
+  background: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 42%) 38%, rgb(0 0 0 / 88%) 100%);
+}
+
+.fullscreenTimeline {
+  width: 100%;
+  margin: 0;
+}
+
+.fullscreenTimeline :global(.ant-slider-rail),
+.fullscreenVolume :global(.ant-slider-rail) {
+  background: rgb(255 255 255 / 32%);
+}
+
+.fullscreenTimeline :global(.ant-slider-track),
+.fullscreenVolume :global(.ant-slider-track) {
+  background: #8b72e5;
+}
+
+.fullscreenTimeline :global(.ant-slider-handle::after),
+.fullscreenVolume :global(.ant-slider-handle::after) {
+  box-shadow: 0 0 0 2px #8b72e5;
+}
+
+.fullscreenControlRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+}
+
+.fullscreenPlayButton {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #9c86ef;
+  font-size: 28px;
+}
+
+.fullscreenTime {
+  flex: 0 0 auto;
+  min-width: 106px;
+  color: rgb(255 255 255 / 92%);
+  font-variant-numeric: tabular-nums;
+}
+
+.fullscreenTrackControl {
+  flex: 0 0 auto;
+  color: rgb(255 255 255 / 82%);
+  background: rgb(255 255 255 / 12%);
+}
+
+.fullscreenTrackControl :global(.ant-segmented-item-selected) {
+  color: #fff;
+  background: #7159c1;
+}
+
+.fullscreenVolume {
+  flex: 0 0 190px;
+}
+
+.fullscreenVolume :global(.ant-typography) {
+  color: rgb(255 255 255 / 88%);
+}
+
+.fullscreenVolume :global(.ant-slider) {
+  width: 128px;
+  margin: 0;
+}
+
+.fullscreenSpacer {
+  flex: 1;
+}
+
+.fullscreenExitButton {
+  flex: 0 0 auto;
+  color: rgb(255 255 255 / 92%);
+  font-size: 18px;
 }
 
 @media (max-width: 760px) {
