@@ -1,9 +1,11 @@
 import {
   FullscreenExitOutlined,
   FullscreenOutlined,
+  MutedOutlined,
   PauseCircleFilled,
   PlayCircleFilled,
   ReloadOutlined,
+  SoundFilled,
 } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import {
@@ -90,8 +92,10 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   const [videoDuration, setVideoDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
   const [scale, setScale] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true);
   const playerShellRef = useRef<HTMLDivElement>(null);
   const stageShellRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -99,6 +103,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   const instAudioRef = useRef<HTMLAudioElement>(null);
   const frameRef = useRef<number | undefined>(undefined);
   const playRequestRef = useRef(0);
+  const controlsHideTimeoutRef = useRef<number | undefined>(undefined);
   const timeRef = useRef(0);
   const playingRef = useRef(false);
   const audioTrackRef = useRef<AudioTrack>('vocal');
@@ -447,9 +452,10 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
     [vocalAudioRef.current, instAudioRef.current].forEach((audioElement) => {
       if (audioElement) {
         audioElement.volume = volume;
+        audioElement.muted = muted;
       }
     });
-  }, [inst?.uri, vocal?.uri, volume]);
+  }, [inst?.uri, muted, vocal?.uri, volume]);
 
   const activeLines = useMemo(
     () => project ? selectActiveLines(project, time) : {},
@@ -521,7 +527,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
     nextAudio.muted = true;
     void nextAudio.play().then(() => {
       if (requestId !== playRequestRef.current) {
-        nextAudio.muted = false;
+        nextAudio.muted = muted;
         return;
       }
       const latestTime = currentAudio?.currentTime ?? handoffTime;
@@ -532,28 +538,115 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
         nextAudio.currentTime = Math.min(alignedTime, nextAudio.duration);
       }
       currentAudio?.pause();
-      nextAudio.muted = false;
+      nextAudio.muted = muted;
       selectTrack();
     }).catch((error: unknown) => {
-      nextAudio.muted = false;
+      nextAudio.muted = muted;
       nextAudio.pause();
       if (!isExpectedPlaybackInterruption(error, requestId, playRequestRef.current)) {
         setMediaError(`${assetLabels[nextTrack]}音轨无法播放`);
       }
     });
-  }, [audioDurations, getAudioElement, inst, vocal, volume]);
+  }, [audioDurations, getAudioElement, inst, muted, vocal, volume]);
 
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = useCallback(async () => {
+    const isFullscreen = document.fullscreenElement === playerShellRef.current;
     try {
-      if (document.fullscreenElement === playerShellRef.current) {
+      if (isFullscreen) {
         await document.exitFullscreen();
       } else {
         await playerShellRef.current?.requestFullscreen();
       }
     } catch {
-      message.error(fullscreen ? '无法退出全屏预览' : '无法进入全屏预览');
+      message.error(isFullscreen ? '无法退出全屏预览' : '无法进入全屏预览');
     }
-  };
+  }, [message]);
+
+  const togglePlayback = useCallback(() => {
+    if (!hasPlayableMedia) {
+      return;
+    }
+    if (playingRef.current) {
+      stop();
+    } else {
+      start();
+    }
+  }, [hasPlayableMedia, start, stop]);
+
+  const toggleMuted = useCallback(() => {
+    setMuted((current) => !current);
+  }, []);
+
+  const changeVolume = useCallback((nextVolume: number) => {
+    setVolume(nextVolume);
+    if (nextVolume > 0) {
+      setMuted(false);
+    }
+  }, []);
+
+  const cancelControlsHide = useCallback(() => {
+    if (controlsHideTimeoutRef.current !== undefined) {
+      window.clearTimeout(controlsHideTimeoutRef.current);
+      controlsHideTimeoutRef.current = undefined;
+    }
+  }, []);
+
+  const revealFullscreenControls = useCallback(() => {
+    cancelControlsHide();
+    setFullscreenControlsVisible(true);
+    if (fullscreen && playing) {
+      controlsHideTimeoutRef.current = window.setTimeout(() => {
+        setFullscreenControlsVisible(false);
+        controlsHideTimeoutRef.current = undefined;
+      }, 2500);
+    }
+  }, [cancelControlsHide, fullscreen, playing]);
+
+  useEffect(() => {
+    if (!fullscreen || !playing) {
+      cancelControlsHide();
+      setFullscreenControlsVisible(true);
+      return undefined;
+    }
+    revealFullscreenControls();
+    return cancelControlsHide;
+  }, [cancelControlsHide, fullscreen, playing, revealFullscreenControls]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const stageHasFocus = target === stageShellRef.current;
+      if (
+        !stageHasFocus
+        && target?.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"], [role="radio"], [role="slider"]')
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if ((event.code === 'Space' || key === ' ') && !event.repeat) {
+        event.preventDefault();
+        togglePlayback();
+      } else if (key === 'f' && !event.repeat) {
+        event.preventDefault();
+        void toggleFullscreen();
+      } else if (key === 'm' && !event.repeat) {
+        event.preventDefault();
+        toggleMuted();
+      } else if (event.key === 'ArrowLeft' && duration > 0) {
+        event.preventDefault();
+        seek(timeRef.current - 5);
+      } else if (event.key === 'ArrowRight' && duration > 0) {
+        event.preventDefault();
+        seek(timeRef.current + 5);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [duration, seek, toggleFullscreen, toggleMuted, togglePlayback]);
 
   return (
     <ProCard
@@ -589,8 +682,28 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
           />
         )}
 
-        <div className={styles.playerShell} ref={playerShellRef}>
-          <div className={styles.stageShell} ref={stageShellRef}>
+        <div
+          className={`${styles.playerShell}${fullscreen && !fullscreenControlsVisible ? ` ${styles.fullscreenIdle}` : ''}`}
+          ref={playerShellRef}
+        >
+          <div
+            aria-keyshortcuts="Space Enter"
+            aria-label={playing ? '暂停预览' : '播放预览'}
+            className={styles.stageShell}
+            ref={stageShellRef}
+            role="button"
+            tabIndex={0}
+            title="播放/暂停（空格）"
+            onClick={togglePlayback}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.code === 'Space') {
+                event.preventDefault();
+                event.stopPropagation();
+                togglePlayback();
+              }
+            }}
+            onMouseMove={revealFullscreenControls}
+          >
             <div
               className={styles.stage}
               style={{
@@ -712,7 +825,9 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
               aria-label={fullscreen ? '退出全屏' : '全屏预览'}
               className={styles.fullscreenButton}
               icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+              title={fullscreen ? '退出全屏（F）' : '全屏预览（F）'}
               type="text"
+              aria-keyshortcuts="F"
               onClick={() => void toggleFullscreen()}
             />
           </div>
@@ -728,14 +843,22 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
               onChange={(value) => switchAudioTrack(value as AudioTrack)}
             />
             <Space size={8} className={styles.volume}>
-              <Typography.Text>音量</Typography.Text>
+              <Button
+                aria-keyshortcuts="M"
+                aria-label={muted ? '取消静音' : '静音'}
+                className={styles.volumeButton}
+                icon={muted ? <MutedOutlined /> : <SoundFilled />}
+                title={muted ? '取消静音（M）' : '静音（M）'}
+                type="text"
+                onClick={toggleMuted}
+              />
               <Slider
                 min={0}
                 max={1}
                 step={0.01}
                 tooltip={{ formatter: null }}
                 value={volume}
-                onChange={setVolume}
+                onChange={changeVolume}
               />
             </Space>
             <Space size={[4, 4]} wrap className={styles.assetTags}>
@@ -747,7 +870,16 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
             </Space>
           </div>
 
-          <div className={styles.fullscreenControls}>
+          <div
+            aria-hidden={!fullscreenControlsVisible}
+            className={`${styles.fullscreenControls}${!fullscreenControlsVisible ? ` ${styles.fullscreenControlsHidden}` : ''}`}
+            data-testid="fullscreen-controls"
+            onBlurCapture={revealFullscreenControls}
+            onFocusCapture={cancelControlsHide}
+            onMouseMove={revealFullscreenControls}
+            onPointerEnter={cancelControlsHide}
+            onPointerLeave={revealFullscreenControls}
+          >
             <Slider
               className={styles.fullscreenTimeline}
               disabled={!hasPlayableMedia || duration <= 0}
@@ -781,21 +913,31 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
                 onChange={(value) => switchAudioTrack(value as AudioTrack)}
               />
               <Space size={8} className={styles.fullscreenVolume}>
-                <Typography.Text>音量</Typography.Text>
+                <Button
+                  aria-keyshortcuts="M"
+                  aria-label={muted ? '取消静音' : '静音'}
+                  className={styles.fullscreenVolumeButton}
+                  icon={muted ? <MutedOutlined /> : <SoundFilled />}
+                  title={muted ? '取消静音（M）' : '静音（M）'}
+                  type="text"
+                  onClick={toggleMuted}
+                />
                 <Slider
                   min={0}
                   max={1}
                   step={0.01}
                   tooltip={{ formatter: null }}
                   value={volume}
-                  onChange={setVolume}
+                  onChange={changeVolume}
                 />
               </Space>
               <span className={styles.fullscreenSpacer} />
               <Button
                 aria-label="退出全屏"
+                aria-keyshortcuts="F"
                 className={styles.fullscreenExitButton}
                 icon={<FullscreenExitOutlined />}
+                title="退出全屏（F）"
                 type="text"
                 onClick={() => void toggleFullscreen()}
               />

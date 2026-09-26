@@ -23,7 +23,13 @@
   overflow: hidden;
   border-radius: 10px;
   background: #050505;
+  cursor: pointer;
+  outline: none;
   box-shadow: 0 0 0 1px rgb(255 255 255 / 8%);
+}
+
+.stageShell:focus-visible {
+  box-shadow: 0 0 0 3px rgb(113 89 193 / 48%);
 }
 
 .stage {
@@ -127,6 +133,12 @@
   margin: 0;
 }
 
+.volumeButton {
+  flex: 0 0 auto;
+  color: #7159c1;
+  font-size: 18px;
+}
+
 .assetTags {
   flex: 1;
   justify-content: flex-end;
@@ -139,7 +151,12 @@
   height: 100%;
   aspect-ratio: auto;
   border-radius: 0;
+  cursor: inherit;
   box-shadow: none;
+}
+
+.playerShell:fullscreen.fullscreenIdle {
+  cursor: none;
 }
 
 .playerShell:fullscreen .controls,
@@ -162,6 +179,20 @@
   gap: 6px;
   padding: 54px 28px 18px;
   background: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 42%) 38%, rgb(0 0 0 / 88%) 100%);
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    visibility 180ms ease;
+}
+
+.playerShell:fullscreen .fullscreenControlsHidden {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(12px);
+  visibility: hidden;
 }
 
 .fullscreenTimeline {
@@ -228,6 +259,12 @@
 .fullscreenVolume :global(.ant-slider) {
   width: 128px;
   margin: 0;
+}
+
+.fullscreenVolumeButton {
+  flex: 0 0 auto;
+  color: rgb(255 255 255 / 92%);
+  font-size: 18px;
 }
 
 .fullscreenSpacer {
