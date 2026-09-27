@@ -22,7 +22,7 @@ export interface SubmissionFormValues {
   coverColor?: string;
   submitterMessage?: string;
   artists?: SubmissionArtistFormRow[];
-  categoryIds?: string[];
+  categoryId?: string;
   tagValues?: string[];
   searchHints?: string[];
 }
@@ -75,7 +75,7 @@ export async function buildSubmissionDraft(
         matchSource: artist.matchSource ?? 'USER',
         matchScore: artist.matchScore,
       })),
-    categoryIds: [...new Set(values.categoryIds ?? [])],
+    categoryIds: values.categoryId ? [values.categoryId] : [],
     tags,
     searchHints: uniqueSearchHints(values.searchHints ?? []),
   };

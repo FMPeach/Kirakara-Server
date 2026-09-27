@@ -27,7 +27,7 @@ describe('submission form model', () => {
             matchSource: 'USER',
           },
         ],
-        categoryIds: ['8', '8'],
+        categoryId: '8',
         tagValues: [tagValue('20')],
         searchHints: ['  Internet ', 'internet', 'ＮＡＮＡ', 'nana', '电波'],
       },

@@ -80,7 +80,7 @@ function valuesFromDetail(detail: SubmissionDetailView): SubmissionFormValues {
       matchSource: artist.matchSource,
       matchScore: artist.matchScore,
     })),
-    categoryIds: detail.categories.map((category) => category.id),
+    categoryId: detail.categories[0]?.id,
     tagValues: detail.tags.map((tag) => tagValue(tag.id)),
     searchHints: detail.searchHints,
   };
@@ -476,6 +476,38 @@ export default function SubmissionEditorPage() {
                 </Form.Item>
               )}
             </ProFormDependency>
+            <ProFormSelect
+              label="歌曲分类"
+              name="categoryId"
+              fieldProps={{
+                allowClear: true,
+                optionFilterProp: 'label',
+                showSearch: true,
+                labelRender: ({ value, label }) =>
+                  detail.categories.find((category) => category.id === String(value))?.name
+                  ?? label,
+              }}
+              options={detail.categories.map((category) => ({
+                label: category.name,
+                value: category.id,
+              }))}
+              request={async () => {
+                const response = await listCategories({
+                  type: 'song',
+                  page: 1,
+                  pageSize: 100,
+                });
+                const available = response.items
+                  .filter((category) => category.status === 'ACTIVE')
+                  .map((category) => ({ label: category.name, value: category.id }));
+                const selected = detail.categories.map((category) => ({
+                  label: category.name,
+                  value: category.id,
+                }));
+                return [...selected, ...available.filter((category) =>
+                  !selected.some((item) => item.value === category.value))];
+              }}
+            />
             {editable ? (
               <Form.Item
                 label={`标签（最多 ${MAX_SUBMISSION_TAGS} 个）`}
@@ -522,36 +554,6 @@ export default function SubmissionEditorPage() {
                 forceRender: true,
                 children: (
                   <>
-                    <ProFormSelect
-                      label="歌曲分类"
-                      name="categoryIds"
-                      mode="multiple"
-                      fieldProps={{
-                        labelRender: ({ value, label }) =>
-                          detail.categories.find((category) => category.id === String(value))?.name
-                          ?? label,
-                      }}
-                      options={detail.categories.map((category) => ({
-                        label: category.name,
-                        value: category.id,
-                      }))}
-                      request={async () => {
-                        const response = await listCategories({
-                          type: 'song',
-                          page: 1,
-                          pageSize: 100,
-                        });
-                        const available = response.items
-                          .filter((category) => category.status === 'ACTIVE')
-                          .map((category) => ({ label: category.name, value: category.id }));
-                        const selected = detail.categories.map((category) => ({
-                          label: category.name,
-                          value: category.id,
-                        }));
-                        return [...selected, ...available.filter((category) =>
-                          !selected.some((item) => item.value === category.value))];
-                      }}
-                    />
                     <ProFormSelect
                       label="搜索提示"
                       name="searchHints"
