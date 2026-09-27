@@ -1,8 +1,9 @@
 import type {
   SubmissionArtistView,
   SubmissionDetailView,
-  SubmissionTagView,
+  SubmissionTagInput,
 } from '@/features/submissions/api';
+import { tagValue } from '@/features/submissions/form-model';
 import type { SubmissionReviewUpdateInput } from './api';
 
 export const MAX_REVIEW_TAGS = 10;
@@ -15,15 +16,6 @@ export interface ReviewArtistRow {
   display?: boolean;
 }
 
-export interface ReviewTagRow {
-  key: string;
-  tagId?: string;
-  name?: string;
-  status?: SubmissionTagView['status'];
-  submittedText?: string;
-  resolution?: SubmissionTagView['resolution'];
-}
-
 export interface ReviewFormValues {
   title?: string;
   artistLine?: string;
@@ -31,8 +23,11 @@ export interface ReviewFormValues {
   coverColor?: string;
   reviewerMessage?: string;
   categoryIds?: string[];
+  tagValues?: string[];
   searchHints?: string[];
 }
+
+export type ResolveReviewTagValue = (value: string) => Promise<SubmissionTagInput>;
 
 function artistRow(artist: SubmissionArtistView, index: number): ReviewArtistRow {
   return {
@@ -44,21 +39,9 @@ function artistRow(artist: SubmissionArtistView, index: number): ReviewArtistRow
   };
 }
 
-function tagRow(tag: SubmissionTagView, index: number): ReviewTagRow {
-  return {
-    key: `tag:${tag.id}:${index}`,
-    tagId: tag.id,
-    name: tag.name,
-    status: tag.status,
-    submittedText: tag.submittedText,
-    resolution: tag.resolution,
-  };
-}
-
 export function reviewValuesFromDetail(detail: SubmissionDetailView): {
   form: ReviewFormValues;
   artists: ReviewArtistRow[];
-  tags: ReviewTagRow[];
 } {
   return {
     form: {
@@ -68,32 +51,35 @@ export function reviewValuesFromDetail(detail: SubmissionDetailView): {
       coverColor: detail.submission.coverColor,
       reviewerMessage: detail.submission.reviewerMessage,
       categoryIds: detail.categories.map((category) => category.id),
+      tagValues: detail.tags
+        .filter((tag) => tag.resolution !== 'REJECTED')
+        .map((tag) => tagValue(tag.id)),
       searchHints: detail.searchHints,
     },
     artists: detail.artists.map(artistRow),
-    tags: detail.tags.map(tagRow),
   };
 }
 
-export function buildReviewUpdate(
+export async function buildReviewUpdate(
   values: ReviewFormValues,
   artists: ReviewArtistRow[],
-  tags: ReviewTagRow[],
-): SubmissionReviewUpdateInput {
-  if (tags.length > MAX_REVIEW_TAGS) {
+  resolveTagValue: ResolveReviewTagValue,
+): Promise<SubmissionReviewUpdateInput> {
+  const tagValues = [...new Set(values.tagValues ?? [])];
+  if (tagValues.length > MAX_REVIEW_TAGS) {
     throw new Error(`每首歌曲最多保留 ${MAX_REVIEW_TAGS} 个标签`);
   }
+  const resolvedTags = await Promise.all(
+    tagValues.map((value) => resolveTagValue(value)),
+  );
+  const tags = [...new Map(
+    resolvedTags.map((tag) => [tag.tagId, tag]),
+  ).values()];
   const cleanArtists = artists.filter(
     (artist) => artist.artistId && artist.role?.trim(),
   );
-  const cleanTags = tags.filter(
-    (tag) => tag.tagId && tag.submittedText?.trim() && tag.resolution,
-  );
   if (cleanArtists.length !== artists.length) {
     throw new Error('请补全或删除未完成的歌手关联行');
-  }
-  if (cleanTags.length !== tags.length) {
-    throw new Error('请补全或删除未完成的标签处理行');
   }
   return {
     title: values.title ?? '',
@@ -109,10 +95,10 @@ export function buildReviewUpdate(
       matchSource: 'REVIEWER',
     })),
     categoryIds: [...new Set(values.categoryIds ?? [])],
-    tags: cleanTags.map((tag) => ({
-      tagId: tag.tagId as string,
-      submittedText: tag.submittedText?.trim() as string,
-      resolution: tag.resolution as SubmissionTagView['resolution'],
+    tags: tags.map((tag) => ({
+      tagId: tag.tagId,
+      submittedText: tag.submittedText.trim(),
+      resolution: tag.resolution,
     })),
     searchHints: [...new Set(
       (values.searchHints ?? []).map((value) => value.trim()).filter(Boolean),

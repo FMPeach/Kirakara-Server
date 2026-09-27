@@ -1,6 +1,10 @@
 import { App, Select } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { normalizeTagTerm, suggestTags } from '@/features/tags/api';
+import {
+  normalizeTagTerm,
+  suggestTags,
+  type TagStatus,
+} from '@/features/tags/api';
 import {
   TAG_VALUE_PREFIX,
   tagValue,
@@ -15,7 +19,7 @@ import {
 export interface SubmissionTagChoice {
   tagId: string;
   name: string;
-  status: 'ACTIVE' | 'PENDING';
+  status: TagStatus;
   submittedText: string;
 }
 
@@ -142,9 +146,16 @@ export default function SubmissionTagInput({
     if (!choice) {
       return entry;
     }
-    return choice.status === 'PENDING'
-      ? `${choice.name}（待审核）`
-      : choice.name;
+    if (choice.status === 'PENDING') {
+      return `${choice.name}（待审核）`;
+    }
+    if (choice.status === 'MERGED') {
+      return `${choice.name}（已合并）`;
+    }
+    if (choice.status === 'DISABLED') {
+      return `${choice.name}（已停用）`;
+    }
+    return choice.name;
   };
 
   const comparableName = (entry: string): string => {

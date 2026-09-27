@@ -1,14 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildReviewUpdate } from '../src/features/reviews/form-model';
+import { tagValue } from '../src/features/submissions/form-model';
 
 describe('review form model', () => {
-  it('keeps artistLine independent and marks corrected relations as reviewer-owned', () => {
-    const result = buildReviewUpdate(
+  it('keeps artistLine independent and maps tag chips to review decisions', async () => {
+    const resolveTag = vi.fn(async () => ({
+      tagId: '8',
+      submittedText: 'Corrected tag',
+      resolution: 'NEW_PENDING' as const,
+    }));
+    const result = await buildReviewUpdate(
       {
         title: 'Corrected title',
         artistLine: 'Raw Artist + Character (CV: Voice)',
         primaryArtistId: '12',
         categoryIds: ['4', '4'],
+        tagValues: [tagValue('8')],
         searchHints: ['kira', 'kira'],
       },
       [{
@@ -18,14 +25,7 @@ describe('review form model', () => {
         role: 'creator',
         display: true,
       }],
-      [{
-        key: 'tag:8',
-        tagId: '8',
-        name: 'Pending tag',
-        status: 'PENDING',
-        submittedText: 'Corrected tag',
-        resolution: 'NEW_PENDING',
-      }],
+      resolveTag,
     );
 
     expect(result.artistLine).toBe('Raw Artist + Character (CV: Voice)');
@@ -36,6 +36,12 @@ describe('review form model', () => {
       matchSource: 'REVIEWER',
     }]);
     expect(result.categoryIds).toEqual(['4']);
+    expect(result.tags).toEqual([{
+      tagId: '8',
+      submittedText: 'Corrected tag',
+      resolution: 'NEW_PENDING',
+    }]);
     expect(result.searchHints).toEqual(['kira']);
+    expect(resolveTag).toHaveBeenCalledWith('tag:8');
   });
 });

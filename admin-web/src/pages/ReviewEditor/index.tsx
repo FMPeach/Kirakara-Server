@@ -19,7 +19,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { history, useModel, useParams } from '@umijs/max';
-import { Alert, App, Button, Result, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, App, Button, Form, Result, Space, Spin, Tag, Typography } from 'antd';
 import type { Key } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listArtists, suggestArtists } from '@/features/artists/api';
@@ -39,11 +39,18 @@ import {
   reviewValuesFromDetail,
   type ReviewArtistRow,
   type ReviewFormValues,
-  type ReviewTagRow,
 } from '@/features/reviews/form-model';
-import { listTags, type TagView } from '@/features/tags/api';
+import { resolveTagEntry } from '@/features/tags/api';
 import KirakaraReviewPlayer from '@/components/KirakaraReviewPlayer';
 import SubmissionResourcePanel from '@/components/SubmissionResourcePanel';
+import SubmissionTagInputField, {
+  type SubmissionTagChoice,
+} from '@/components/SubmissionTagInput';
+import type { SubmissionTagInput } from '@/features/submissions/api';
+import {
+  TAG_VALUE_PREFIX,
+  tagValue,
+} from '@/features/submissions/form-model';
 import { submissionTypeLabels } from '@/features/submissions/labels';
 
 const statusLabels = {
@@ -67,15 +74,23 @@ const commonRoles = [
   'circle',
 ];
 
-const resolutionLabels = {
-  MATCHED: '绑定现有标签',
-  NEW_PENDING: '批准待审核标签',
-  MERGED: '跟随合并目标',
-  REJECTED: '从歌曲移除',
-};
-
 function formatValues(values: string[]): string {
   return values.length > 0 ? values.join('、') : '—';
+}
+
+function resolutionForTagStatus(
+  status: SubmissionTagChoice['status'],
+): SubmissionTagInput['resolution'] {
+  switch (status) {
+    case 'PENDING':
+      return 'NEW_PENDING';
+    case 'MERGED':
+      return 'MERGED';
+    case 'DISABLED':
+      return 'REJECTED';
+    default:
+      return 'MATCHED';
+  }
 }
 
 function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
@@ -106,7 +121,7 @@ function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
       before: formatValues(current?.tags ?? []),
       after: formatValues(proposal.tags
         .filter((tag) => tag.resolution !== 'REJECTED')
-        .map((tag) => `${tag.submittedText}（${resolutionLabels[tag.resolution]}）`)),
+        .map((tag) => tag.name)),
     },
     {
       key: 'media',
@@ -188,13 +203,10 @@ export default function ReviewEditorPage() {
   const formRef = useRef<ProFormInstance<ReviewFormValues> | undefined>(undefined);
   const rowSequence = useRef(0);
   const artistNames = useRef(new Map<string, string>());
-  const tagInfo = useRef(new Map<string, TagView>());
+  const tagChoices = useRef(new Map<string, SubmissionTagChoice>());
   const [detail, setDetail] = useState<SubmissionReviewDetailView>();
   const [artists, setArtists] = useState<ReviewArtistRow[]>([]);
-  const [tags, setTags] = useState<ReviewTagRow[]>([]);
   const [artistEditableKeys, setArtistEditableKeys] = useState<Key[]>([]);
-  const [tagEditableKeys, setTagEditableKeys] = useState<Key[]>([]);
-  const [availableTags, setAvailableTags] = useState<TagView[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(false);
@@ -206,11 +218,19 @@ export default function ReviewEditorPage() {
         artistNames.current.set(artist.artistId, artist.artistName);
       }
     });
+    next.submission.tags
+      .filter((tag) => tag.resolution !== 'REJECTED')
+      .forEach((tag) => {
+        tagChoices.current.set(tagValue(tag.id), {
+          tagId: tag.id,
+          name: tag.name,
+          status: tag.status,
+          submittedText: tag.submittedText,
+        });
+      });
     setDetail(next);
     setArtists(values.artists);
-    setTags(values.tags);
     setArtistEditableKeys(values.artists.map((artist) => artist.key));
-    setTagEditableKeys(values.tags.map((tag) => tag.key));
     formRef.current?.setFieldsValue(values.form);
   }, []);
 
@@ -221,26 +241,11 @@ export default function ReviewEditorPage() {
       return;
     }
     let active = true;
-    void Promise.all([
-      getSubmissionReview(id),
-      listTags({ page: 1, pageSize: 100 }),
-    ])
-      .then(([next, tagPage]) => {
+    void getSubmissionReview(id)
+      .then((next) => {
         if (!active) {
           return;
         }
-        tagPage.items.forEach((tag) => tagInfo.current.set(tag.id, tag));
-        next.submission.tags.forEach((tag) => {
-          if (!tagInfo.current.has(tag.id)) {
-            tagInfo.current.set(tag.id, {
-              id: tag.id,
-              name: tag.name,
-              status: tag.status,
-              usageCount: 0,
-            });
-          }
-        });
-        setAvailableTags([...tagInfo.current.values()]);
         applyDetail(next);
       })
       .catch(() => {
@@ -332,63 +337,6 @@ export default function ReviewEditorPage() {
     },
   ];
 
-  const tagColumns: ProColumns<ReviewTagRow>[] = [
-    {
-      title: '标签',
-      dataIndex: 'tagId',
-      valueType: 'select',
-      fieldProps: {
-        showSearch: true,
-        options: availableTags.map((tag) => ({
-          label: `${tag.name} · ${tag.status}`,
-          value: tag.id,
-        })),
-      },
-      formItemProps: { rules: [{ required: true, message: '请选择标签' }] },
-    },
-    {
-      title: '投稿/修正文本',
-      dataIndex: 'submittedText',
-      valueType: 'text',
-      formItemProps: { rules: [{ required: true, max: 100 }] },
-    },
-    {
-      title: '当前状态',
-      dataIndex: 'status',
-      editable: false,
-      width: 110,
-      render: (_, row) => <Tag>{row.status ?? '—'}</Tag>,
-    },
-    {
-      title: '审核处理',
-      dataIndex: 'resolution',
-      valueType: 'select',
-      valueEnum: Object.fromEntries(
-        Object.entries(resolutionLabels).map(([key, text]) => [key, { text }]),
-      ),
-      formItemProps: { rules: [{ required: true, message: '请选择处理方式' }] },
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      editable: false,
-      width: 90,
-      render: (_, row) => editable
-        ? [
-            <Button
-              danger
-              key="delete"
-              type="link"
-              onClick={() => setTags((current) =>
-                current.filter((tag) => tag.key !== row.key))}
-            >
-              删除
-            </Button>,
-          ]
-        : [],
-    },
-  ];
-
   const run = async (action: () => Promise<void>) => {
     setWorking(true);
     try {
@@ -398,6 +346,33 @@ export default function ReviewEditorPage() {
     } finally {
       setWorking(false);
     }
+  };
+
+  const resolveTagValue = async (value: string): Promise<SubmissionTagInput> => {
+    if (value.startsWith(TAG_VALUE_PREFIX)) {
+      const selected = tagChoices.current.get(value);
+      if (!selected) {
+        throw new Error('标签选项已失效，请删除后重新选择');
+      }
+      return {
+        tagId: selected.tagId,
+        submittedText: selected.submittedText,
+        resolution: resolutionForTagStatus(selected.status),
+      };
+    }
+    const resolved = await resolveTagEntry(value);
+    const choice: SubmissionTagChoice = {
+      tagId: resolved.tag.id,
+      name: resolved.tag.name,
+      status: resolved.tag.status,
+      submittedText: value.trim(),
+    };
+    tagChoices.current.set(tagValue(choice.tagId), choice);
+    return {
+      tagId: choice.tagId,
+      submittedText: choice.submittedText,
+      resolution: resolutionForTagStatus(choice.status),
+    };
   };
 
   const persist = async (): Promise<SubmissionReviewDetailView> => {
@@ -410,7 +385,7 @@ export default function ReviewEditorPage() {
     }
     const saved = await saveSubmissionReview(
       id,
-      buildReviewUpdate(values, artists, tags),
+      await buildReviewUpdate(values, artists, resolveTagValue),
     );
     applyDetail(saved);
     return saved;
@@ -626,53 +601,46 @@ export default function ReviewEditorPage() {
                   .map((category) => ({ label: category.name, value: category.id }));
               }}
             />
-            <Typography.Title level={5}>标签处理（最多 {MAX_REVIEW_TAGS} 个）</Typography.Title>
-            <EditableProTable<ReviewTagRow>
-              rowKey="key"
-              columns={tagColumns}
-              value={tags}
-              onChange={(next) => {
-                const previous = new Map(tags.map((tag) => [tag.key, tag.tagId]));
-                const normalized: ReviewTagRow[] = next.map((tag) => {
-                  if (!tag.tagId || previous.get(tag.key) === tag.tagId) {
-                    return tag;
-                  }
-                  const info = tagInfo.current.get(tag.tagId);
-                  return {
-                    ...tag,
-                    name: info?.name,
-                    status: info?.status,
-                    submittedText: info?.name ?? '',
-                    resolution: (info?.status === 'PENDING'
-                      ? 'NEW_PENDING'
-                      : info?.status === 'MERGED'
-                        ? 'MERGED'
-                        : info?.status === 'DISABLED'
-                          ? 'REJECTED'
-                          : 'MATCHED') as ReviewTagRow['resolution'],
-                  };
-                });
-                setTags(normalized);
-              }}
-              controlled
-              maxLength={MAX_REVIEW_TAGS}
-              recordCreatorProps={editable
-                ? {
-                    position: 'bottom',
-                    creatorButtonText: '添加标签处理行',
-                    record: () => ({ key: `tag:new:${++rowSequence.current}` }),
-                  }
-                : false}
-              editable={{
-                type: 'multiple',
-                editableKeys: editable ? tagEditableKeys : [],
-                onChange: setTagEditableKeys,
-                actionRender: () => [],
-              }}
-              pagination={false}
-              search={false}
-              options={false}
-            />
+            {editable ? (
+              <Form.Item
+                label={`标签（最多 ${MAX_REVIEW_TAGS} 个）`}
+                name="tagValues"
+                rules={[{
+                  type: 'array',
+                  max: MAX_REVIEW_TAGS,
+                  message: `最多选择 ${MAX_REVIEW_TAGS} 个标签`,
+                }]}
+              >
+                <SubmissionTagInputField
+                  initialChoices={detail.submission.tags
+                    .filter((tag) => tag.resolution !== 'REJECTED')
+                    .map((tag) => ({
+                      tagId: tag.id,
+                      name: tag.name,
+                      status: tag.status,
+                      submittedText: tag.submittedText,
+                    }))}
+                  maxCount={MAX_REVIEW_TAGS}
+                  onChoice={(choice) => {
+                    tagChoices.current.set(tagValue(choice.tagId), choice);
+                  }}
+                />
+              </Form.Item>
+            ) : (
+              <Form.Item label={`标签（最多 ${MAX_REVIEW_TAGS} 个）`}>
+                <Space size={[6, 6]} wrap>
+                  {detail.submission.tags.some((tag) => tag.resolution !== 'REJECTED')
+                    ? detail.submission.tags
+                        .filter((tag) => tag.resolution !== 'REJECTED')
+                        .map((tag) => (
+                          <Tag color={tag.status === 'PENDING' ? 'gold' : undefined} key={tag.id}>
+                            {tag.name}{tag.status === 'PENDING' ? '（待审核）' : ''}
+                          </Tag>
+                        ))
+                    : <Typography.Text type="secondary">尚未添加标签</Typography.Text>}
+                </Space>
+              </Form.Item>
+            )}
             <ProFormSelect
               label="搜索提示"
               name="searchHints"
