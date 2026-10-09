@@ -55,6 +55,23 @@ record PublicSong(
         String coverColor,
         List<PublicAsset> assets,
         @JsonIgnore long fixedPlayCount) {
+
+    PublicSong withAssets(List<PublicAsset> replacementAssets) {
+        return new PublicSong(
+                id,
+                title,
+                artistLine,
+                primaryArtistId,
+                artistRefs,
+                credits,
+                categoryIds,
+                workIds,
+                tags,
+                searchHints,
+                coverColor,
+                replacementAssets,
+                fixedPlayCount);
+    }
 }
 
 record PublicArtistRef(
@@ -76,6 +93,10 @@ record PublicAsset(
         int version,
         @JsonInclude(JsonInclude.Include.NON_NULL) String hash,
         long size) {
+
+    PublicAsset withUri(String replacementUri) {
+        return new PublicAsset(type, replacementUri, version, hash, size);
+    }
 }
 
 record PublicRanking(

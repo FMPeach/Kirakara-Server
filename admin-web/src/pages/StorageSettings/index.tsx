@@ -57,6 +57,7 @@ export default function StorageSettingsPage() {
           key={settings.updatedAt ?? 'storage-settings'}
           initialValues={{
             activeMode: settings.activeMode,
+            publicBaseUri: settings.publicBaseUri,
             localPublicBaseUri: settings.localPublicBaseUri,
             s3Endpoint: settings.s3Endpoint,
             s3Region: settings.s3Region,
@@ -114,8 +115,14 @@ export default function StorageSettingsPage() {
               文件目录：<Typography.Text code>{settings.localRoot}</Typography.Text>
             </Typography.Paragraph>
             <ProFormText
+              name="publicBaseUri"
+              label="Base URL"
+              placeholder="https://song.kirakara.moe/"
+              rules={[{ required: true, max: 1000, type: 'url' }]}
+            />
+            <ProFormText
               name="localPublicBaseUri"
-              label="公开访问前缀"
+              label="本机服务器访问前缀"
               placeholder="/media/"
               rules={[{ required: true, max: 1000 }]}
             />

@@ -75,6 +75,11 @@ class CatalogPublicationIT {
                 SET dirty_at = NULL, last_published_at = NULL, last_error = NULL
                 WHERE id = 1
                 """).update();
+        jdbcClient.sql("""
+                UPDATE storage_settings
+                SET public_base_uri = 'https://catalog.example.test/'
+                WHERE id = 1
+                """).update();
         importService.importDirectory(Path.of("src/test/resources/fixtures/catalog"));
     }
 
@@ -113,6 +118,13 @@ class CatalogPublicationIT {
         assertThat(firstSong.has("fixedPlayCount")).isFalse();
         JsonNode cover = asset(firstSong, "cover");
         assertThat(cover.has("hash")).isFalse();
+        assertThat(asset(firstSong, "video").get("uri").asText())
+                .isEqualTo("https://catalog.example.test/media/songs/20001/background.mp4");
+        for (JsonNode song : songs) {
+            for (JsonNode asset : song.get("assets")) {
+                assertThat(asset.get("uri").asText()).startsWith("http");
+            }
+        }
 
         CatalogState state = stateRepository.get();
         assertThat(state.dirtyAt()).isNotNull();

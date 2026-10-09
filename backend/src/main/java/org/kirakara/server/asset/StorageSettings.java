@@ -4,6 +4,7 @@ import java.time.Instant;
 
 record StorageSettings(
         StorageMode activeMode,
+        String publicBaseUri,
         String localPublicBaseUri,
         String s3Endpoint,
         String s3Region,

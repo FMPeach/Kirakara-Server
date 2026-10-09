@@ -1,5 +1,7 @@
 package org.kirakara.server.publication;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -115,6 +117,9 @@ class CatalogDocumentValidator {
                         "Song " + song.id() + " has duplicate asset type " + asset.type());
                 require(notBlank(asset.uri()),
                         "Song " + song.id() + " asset " + asset.type() + " has no URI");
+                require(isAbsoluteHttpUri(asset.uri()),
+                        "Song " + song.id() + " asset " + asset.type()
+                                + " does not have an absolute HTTP(S) URI");
                 require(asset.version() >= 1 && asset.size() >= 0,
                         "Song " + song.id() + " asset " + asset.type()
                                 + " has invalid metadata");
@@ -184,6 +189,19 @@ class CatalogDocumentValidator {
 
     private static boolean notBlank(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static boolean isAbsoluteHttpUri(String value) {
+        try {
+            URI uri = new URI(value);
+            return uri.isAbsolute()
+                    && uri.getHost() != null
+                    && uri.getUserInfo() == null
+                    && ("http".equalsIgnoreCase(uri.getScheme())
+                            || "https".equalsIgnoreCase(uri.getScheme()));
+        } catch (URISyntaxException exception) {
+            return false;
+        }
     }
 
     private static void require(boolean condition, String message) {

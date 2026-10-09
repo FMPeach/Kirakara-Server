@@ -172,6 +172,7 @@ class AssetStorageUnitTest {
         S3CompatibleStorageAdapter adapter = new S3CompatibleStorageAdapter(properties);
         StorageSettings settings = new StorageSettings(
                 StorageMode.S3,
+                "https://song.example.test/",
                 "/media/",
                 "https://s3.us-east-005.backblazeb2.com",
                 "us-east-005",
@@ -192,6 +193,24 @@ class AssetStorageUnitTest {
                 .contains("X-Amz-Algorithm=AWS4-HMAC-SHA256")
                 .contains("X-Amz-Expires=600");
         assertThat(target.headers()).containsEntry("Content-Type", "video/mp4");
+    }
+
+    @Test
+    void catalogBaseUrlMustBeAbsoluteHttpAndIsNormalized() {
+        assertThat(PublicUriBuilder.normalizeAbsoluteBase(
+                        "https://song.example.test/catalog",
+                        "Base URL"))
+                .isEqualTo("https://song.example.test/catalog/");
+        assertThatThrownBy(() -> PublicUriBuilder.normalizeAbsoluteBase(
+                        "/catalog/",
+                        "Base URL"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("完整的 HTTP(S) 地址");
+        assertThatThrownBy(() -> PublicUriBuilder.normalizeAbsoluteBase(
+                        "ftp://song.example.test/",
+                        "Base URL"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("只支持 HTTP 或 HTTPS");
     }
 
     @Test

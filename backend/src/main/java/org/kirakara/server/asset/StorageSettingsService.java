@@ -9,6 +9,7 @@ import java.util.List;
 import org.kirakara.server.audit.AuditLogService;
 import org.kirakara.server.auth.AuthenticatedUser;
 import org.kirakara.server.common.api.ApiException;
+import org.kirakara.server.publication.CatalogStateRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,14 +20,17 @@ public class StorageSettingsService {
     private final StorageSettingsRepository repository;
     private final StorageProperties properties;
     private final AuditLogService auditLogService;
+    private final CatalogStateRepository catalogStateRepository;
 
     public StorageSettingsService(
             StorageSettingsRepository repository,
             StorageProperties properties,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            CatalogStateRepository catalogStateRepository) {
         this.repository = repository;
         this.properties = properties;
         this.auditLogService = auditLogService;
+        this.catalogStateRepository = catalogStateRepository;
     }
 
     @Transactional(readOnly = true)
@@ -48,13 +52,17 @@ public class StorageSettingsService {
     @Transactional
     public StorageSettingsView update(
             StorageSettingsUpdateRequest request, AuthenticatedUser actor) {
+        StorageSettings current = repository.get();
+        String catalogBase = PublicUriBuilder.normalizeAbsoluteBase(
+                request.publicBaseUri(),
+                "公开 Base URL");
         String localBase = PublicUriBuilder.normalizeBase(
                 defaultIfBlank(request.localPublicBaseUri(), "/media/"),
                 "本机公开访问前缀");
         String endpoint = cleanNullable(request.s3Endpoint());
         String region = cleanNullable(request.s3Region());
         String bucket = cleanNullable(request.s3Bucket());
-        String publicBase = cleanNullable(request.s3PublicBaseUri());
+        String s3PublicBase = cleanNullable(request.s3PublicBaseUri());
         String keyPrefix;
         try {
             keyPrefix = UploadObjectKeyFactory.normalizePrefix(request.s3KeyPrefix());
@@ -70,18 +78,21 @@ public class StorageSettingsService {
         if (bucket != null && !bucket.matches("[A-Za-z0-9._-]{3,255}")) {
             throw invalid("S3 bucket 名称格式无效");
         }
-        if (publicBase != null) {
-            publicBase = PublicUriBuilder.normalizeBase(publicBase, "S3 公开访问前缀");
+        if (s3PublicBase != null) {
+            s3PublicBase = PublicUriBuilder.normalizeBase(
+                    s3PublicBase,
+                    "S3 公开访问前缀");
         }
 
         StorageSettings settings = new StorageSettings(
                 request.activeMode(),
+                catalogBase,
                 localBase,
                 endpoint,
                 region,
                 bucket,
                 keyPrefix,
-                publicBase,
+                s3PublicBase,
                 request.s3PathStyle(),
                 Instant.now());
         List<String> issues = issues(settings);
@@ -92,6 +103,9 @@ public class StorageSettingsService {
                     "S3 存储尚不能启用：" + String.join("；", issues));
         }
         repository.update(settings, actor.id());
+        if (!current.publicBaseUri().equals(settings.publicBaseUri())) {
+            catalogStateRepository.markDirty();
+        }
         auditLogService.record(
                 actor,
                 "STORAGE_SETTINGS_UPDATED",
@@ -120,6 +134,7 @@ public class StorageSettingsService {
         return new StorageSettingsView(
                 settings.activeMode(),
                 localRoot.toString(),
+                settings.publicBaseUri(),
                 settings.localPublicBaseUri(),
                 settings.s3Endpoint(),
                 settings.s3Region(),

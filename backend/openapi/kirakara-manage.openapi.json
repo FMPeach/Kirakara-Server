@@ -3109,6 +3109,11 @@
               "S3"
             ]
           },
+          "publicBaseUri": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          },
           "localPublicBaseUri": {
             "type": "string",
             "maxLength": 1000,
@@ -3145,6 +3150,7 @@
         },
         "required": [
           "activeMode",
+          "publicBaseUri",
           "s3PathStyle"
         ]
       },
@@ -3159,6 +3165,9 @@
             ]
           },
           "localRoot": {
+            "type": "string"
+          },
+          "publicBaseUri": {
             "type": "string"
           },
           "localPublicBaseUri": {

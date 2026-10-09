@@ -636,6 +636,7 @@ declare namespace API {
 
   type StorageSettingsUpdateRequest = {
     activeMode: "LOCAL" | "S3";
+    publicBaseUri: string;
     localPublicBaseUri?: string;
     s3Endpoint?: string;
     s3Region?: string;
@@ -648,6 +649,7 @@ declare namespace API {
   type StorageSettingsView = {
     activeMode?: "LOCAL" | "S3";
     localRoot?: string;
+    publicBaseUri?: string;
     localPublicBaseUri?: string;
     s3Endpoint?: string;
     s3Region?: string;

@@ -1,5 +1,6 @@
 package org.kirakara.server.publication;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Collections;
@@ -7,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import org.kirakara.server.asset.StoragePublicUriService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,14 +53,17 @@ class CatalogProjectionService {
     private final CatalogProjectionRepository repository;
     private final CatalogStateRepository stateRepository;
     private final PublicationProperties properties;
+    private final StoragePublicUriService publicUriService;
 
     CatalogProjectionService(
             CatalogProjectionRepository repository,
             CatalogStateRepository stateRepository,
-            PublicationProperties properties) {
+            PublicationProperties properties,
+            StoragePublicUriService publicUriService) {
         this.repository = repository;
         this.stateRepository = stateRepository;
         this.properties = properties;
+        this.publicUriService = publicUriService;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -67,7 +72,13 @@ class CatalogProjectionService {
         var capturedDirtyAt = stateRepository.get().dirtyAt();
         List<PublicArtist> artists = repository.findArtists();
         List<PublicCategory> categories = repository.findCategories();
-        List<PublicSong> songs = repository.findSongs();
+        URI publicBaseUri = publicUriService.currentBaseUri();
+        List<PublicSong> songs = repository.findSongs().stream()
+                .map(song -> song.withAssets(song.assets().stream()
+                        .map(asset -> asset.withUri(
+                                publicUriService.resolve(publicBaseUri, asset.uri())))
+                        .toList()))
+                .toList();
         List<PublicRanking> rankings = rankings(categories, songs);
         return new CatalogSnapshot(
                 capturedAt,

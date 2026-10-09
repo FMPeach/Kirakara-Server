@@ -6,6 +6,7 @@ import java.util.List;
 public record StorageSettingsView(
         StorageMode activeMode,
         String localRoot,
+        String publicBaseUri,
         String localPublicBaseUri,
         String s3Endpoint,
         String s3Region,

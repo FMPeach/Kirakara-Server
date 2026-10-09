@@ -40,6 +40,18 @@ final class PublicUriBuilder {
         return normalized.endsWith("/") ? normalized : normalized + "/";
     }
 
+    static String normalizeAbsoluteBase(String value, String fieldLabel) {
+        String normalized = normalizeBase(value, fieldLabel);
+        try {
+            if (!new URI(normalized).isAbsolute()) {
+                throw invalid(fieldLabel + "必须是完整的 HTTP(S) 地址");
+            }
+        } catch (URISyntaxException exception) {
+            throw invalid(fieldLabel + "格式无效");
+        }
+        return normalized;
+    }
+
     static String join(String base, String objectKey) {
         return normalizeBase(base, "公开访问前缀") + objectKey;
     }

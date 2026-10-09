@@ -11,6 +11,7 @@ export type StorageMode = 'LOCAL' | 'S3';
 export interface StorageSettingsView {
   activeMode: StorageMode;
   localRoot: string;
+  publicBaseUri: string;
   localPublicBaseUri: string;
   s3Endpoint?: string;
   s3Region?: string;
@@ -26,6 +27,7 @@ export interface StorageSettingsView {
 
 export interface StorageSettingsInput {
   activeMode: StorageMode;
+  publicBaseUri: string;
   localPublicBaseUri: string;
   s3Endpoint?: string;
   s3Region?: string;
@@ -53,6 +55,7 @@ function toSettings(response: API.StorageSettingsView): StorageSettingsView {
   return {
     activeMode: mode(response.activeMode),
     localRoot: response.localRoot ?? '',
+    publicBaseUri: response.publicBaseUri ?? 'http://localhost:7392/',
     localPublicBaseUri: response.localPublicBaseUri ?? '/media/',
     s3Endpoint: response.s3Endpoint,
     s3Region: response.s3Region,

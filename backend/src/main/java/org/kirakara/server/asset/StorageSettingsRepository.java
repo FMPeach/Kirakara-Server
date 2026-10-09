@@ -15,7 +15,7 @@ class StorageSettingsRepository {
 
     StorageSettings get() {
         return jdbcClient.sql("""
-                SELECT active_mode, local_public_base_uri,
+                SELECT active_mode, public_base_uri, local_public_base_uri,
                        s3_endpoint, s3_region, s3_bucket, s3_key_prefix,
                        s3_public_base_uri, s3_path_style, updated_at
                 FROM storage_settings
@@ -25,6 +25,7 @@ class StorageSettingsRepository {
                     Timestamp updatedAt = resultSet.getTimestamp("updated_at");
                     return new StorageSettings(
                             StorageMode.valueOf(resultSet.getString("active_mode")),
+                            resultSet.getString("public_base_uri"),
                             resultSet.getString("local_public_base_uri"),
                             resultSet.getString("s3_endpoint"),
                             resultSet.getString("s3_region"),
@@ -41,6 +42,7 @@ class StorageSettingsRepository {
         jdbcClient.sql("""
                 UPDATE storage_settings
                 SET active_mode = :activeMode,
+                    public_base_uri = :publicBaseUri,
                     local_public_base_uri = :localPublicBaseUri,
                     s3_endpoint = :s3Endpoint,
                     s3_region = :s3Region,
@@ -53,6 +55,7 @@ class StorageSettingsRepository {
                 WHERE id = 1
                 """)
                 .param("activeMode", settings.activeMode().name())
+                .param("publicBaseUri", settings.publicBaseUri())
                 .param("localPublicBaseUri", settings.localPublicBaseUri())
                 .param("s3Endpoint", settings.s3Endpoint())
                 .param("s3Region", settings.s3Region())

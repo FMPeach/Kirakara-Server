@@ -102,6 +102,7 @@ class StorageUploadIT {
         jdbcClient.sql("""
                 UPDATE storage_settings
                 SET active_mode = 'LOCAL',
+                    public_base_uri = 'http://localhost:7392/',
                     local_public_base_uri = '/media/',
                     s3_endpoint = NULL,
                     s3_region = NULL,
@@ -111,6 +112,13 @@ class StorageUploadIT {
                     s3_path_style = TRUE,
                     updated_by = NULL,
                     updated_at = CURRENT_TIMESTAMP
+                WHERE id = 1
+                """).update();
+        jdbcClient.sql("""
+                UPDATE catalog_state
+                SET dirty_at = NULL,
+                    last_published_at = NULL,
+                    last_error = NULL
                 WHERE id = 1
                 """).update();
         userAdminService.createAccount("submitter", "投稿者", PASSWORD, Set.of(Role.SUBMITTER));
@@ -488,6 +496,7 @@ class StorageUploadIT {
         Cookie adminCsrf = csrf(admin.sessionCookie());
         StorageSettingsUpdateRequest incomplete = new StorageSettingsUpdateRequest(
                 StorageMode.S3,
+                "https://song.example.test/",
                 "/media/",
                 "https://s3.us-east-005.backblazeb2.com",
                 "us-east-005",
@@ -502,9 +511,11 @@ class StorageUploadIT {
                         .content(objectMapper.writeValueAsString(incomplete)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("storage_not_ready"));
+        assertThat(catalogIsDirty()).isFalse();
 
         StorageSettingsUpdateRequest configured = new StorageSettingsUpdateRequest(
                 StorageMode.S3,
+                "https://song.example.test/",
                 "/media/",
                 "https://s3.us-east-005.backblazeb2.com",
                 "us-east-005",
@@ -519,10 +530,13 @@ class StorageUploadIT {
                         .content(objectMapper.writeValueAsString(configured)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeMode").value("S3"))
+                .andExpect(jsonPath("$.publicBaseUri")
+                        .value("https://song.example.test/"))
                 .andExpect(jsonPath("$.s3CredentialsConfigured").value(true))
                 .andExpect(jsonPath("$.activeReady").value(true))
                 .andExpect(jsonPath("$.secretKey").doesNotExist())
                 .andExpect(jsonPath("$.accessKey").doesNotExist());
+        assertThat(catalogIsDirty()).isTrue();
 
         PrepareUploadRequest request = new PrepareUploadRequest(
                 submissionId,
@@ -767,6 +781,12 @@ class StorageUploadIT {
                 """)
                 .param("uploadId", uploadId)
                 .query(String.class)
+                .single();
+    }
+
+    private boolean catalogIsDirty() {
+        return jdbcClient.sql("SELECT dirty_at IS NOT NULL FROM catalog_state WHERE id = 1")
+                .query(Boolean.class)
                 .single();
     }
 

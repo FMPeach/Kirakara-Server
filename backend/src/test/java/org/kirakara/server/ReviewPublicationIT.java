@@ -105,7 +105,9 @@ class ReviewPublicationIT {
                 """).update();
         jdbcClient.sql("""
                 UPDATE storage_settings
-                SET active_mode = 'LOCAL', local_public_base_uri = '/media/',
+                SET active_mode = 'LOCAL',
+                    public_base_uri = 'http://localhost:7392/',
+                    local_public_base_uri = '/media/',
                     s3_endpoint = NULL, s3_region = NULL, s3_bucket = NULL,
                     s3_key_prefix = '', s3_public_base_uri = NULL,
                     s3_path_style = TRUE, updated_by = NULL,

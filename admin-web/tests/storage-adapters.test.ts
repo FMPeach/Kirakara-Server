@@ -107,6 +107,7 @@ describe('storage feature adapters', () => {
     vi.mocked(getStorageSettingsRequest).mockResolvedValue({
       activeMode: 'LOCAL',
       localRoot: 'D:\\media',
+      publicBaseUri: 'https://song.example.test/',
       localPublicBaseUri: '/media/',
       s3CredentialsConfigured: false,
       activeReady: true,
@@ -117,6 +118,7 @@ describe('storage feature adapters', () => {
 
     expect(settings).toMatchObject({
       activeMode: 'LOCAL',
+      publicBaseUri: 'https://song.example.test/',
       localPublicBaseUri: '/media/',
       s3KeyPrefix: '',
       s3PathStyle: true,
@@ -130,6 +132,7 @@ describe('storage feature adapters', () => {
     vi.mocked(updateStorageSettingsRequest).mockResolvedValue({
       activeMode: 'S3',
       localRoot: 'D:\\media',
+      publicBaseUri: 'https://song.example.test/',
       localPublicBaseUri: '/media/',
       s3Endpoint: 'https://s3.example.test',
       s3Region: 'test-1',
@@ -144,6 +147,7 @@ describe('storage feature adapters', () => {
 
     await updateStorageSettings({
       activeMode: 'S3',
+      publicBaseUri: 'https://song.example.test/',
       localPublicBaseUri: '/media/',
       s3Endpoint: 'https://s3.example.test',
       s3Region: 'test-1',
