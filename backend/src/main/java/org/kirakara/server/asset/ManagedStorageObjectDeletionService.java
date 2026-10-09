@@ -35,7 +35,7 @@ public class ManagedStorageObjectDeletionService {
     void deleteObject(ManagedStorageObject object) {
         try {
             if (object.storageMode() == StorageMode.LOCAL) {
-                localStorage.delete(object.objectKey());
+                localStorage.delete(object.uploadSessionId(), object.objectKey());
             } else {
                 s3Storage.delete(object);
             }

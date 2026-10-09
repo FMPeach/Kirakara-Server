@@ -5,7 +5,10 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.kirakara.server.audit.AuditLogService;
 import org.kirakara.server.auth.AuthenticatedUser;
 import org.kirakara.server.auth.Role;
@@ -22,6 +25,13 @@ import software.amazon.awssdk.core.exception.SdkException;
 public class UploadService {
 
     private static final Duration MAX_PRESIGN_DURATION = Duration.ofDays(7);
+    private static final long MIB = 1024L * 1024L;
+    private static final long MIN_LOCAL_CHUNK_SIZE = MIB;
+    private static final long MAX_LOCAL_CHUNK_SIZE = 90L * MIB;
+    private static final Pattern CONTENT_RANGE = Pattern.compile(
+            "^bytes ([0-9]+)-([0-9]+)/([0-9]+)$");
+    private static final Set<String> RESUMABLE_UPLOAD_STATES = Set.of(
+            "PREPARED", "UPLOADING", "UPLOADED", "CONFIRMED");
 
     private final UploadRepository repository;
     private final StorageSettingsService storageSettingsService;
@@ -75,17 +85,23 @@ public class UploadService {
         String provider;
         String publicUri;
         String uploadUrl;
+        UploadTransferMode transferMode;
+        Long chunkSize;
         Map<String, String> headers;
         if (settings.activeMode() == StorageMode.LOCAL) {
             provider = "local";
             publicUri = PublicUriBuilder.join(settings.localPublicBaseUri(), objectKey);
             uploadUrl = "/api/manage/uploads/local/" + uploadId;
+            transferMode = UploadTransferMode.CHUNKED;
+            chunkSize = localChunkSize();
             headers = Map.of("Content-Type", mimeType);
         } else {
             provider = "s3";
             publicUri = PublicUriBuilder.join(settings.s3PublicBaseUri(), objectKey);
             PresignedUploadTarget target = s3Storage.prepare(settings, objectKey, mimeType, ttl);
             uploadUrl = target.url();
+            transferMode = UploadTransferMode.SINGLE;
+            chunkSize = null;
             headers = target.headers();
         }
 
@@ -123,30 +139,22 @@ public class UploadService {
                 provider,
                 "PUT",
                 uploadUrl,
+                transferMode,
+                chunkSize,
                 headers,
                 expiresAt);
     }
 
-    public void uploadLocal(
+    public LocalUploadStatus uploadLocal(
             UUID uploadId,
             long contentLength,
             String contentType,
+            String contentRange,
             InputStream inputStream,
             AuthenticatedUser actor) {
         UploadSession session = requireSession(uploadId, actor.id());
         ensureEditableAndUnexpired(session, actor);
-        if (session.storageMode() != StorageMode.LOCAL) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "wrong_upload_target",
-                    "该上传会话不使用本机存储");
-        }
-        if (contentLength != session.expectedSize()) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "upload_size_mismatch",
-                    "请求体大小与准备上传时声明的大小不一致");
-        }
+        requireLocalSession(session);
         String actualMime = uploadPolicy.normalizeMimeType(contentType);
         if (!actualMime.equals(session.mimeType())) {
             throw new ApiException(
@@ -154,28 +162,182 @@ public class UploadService {
                     "upload_mime_mismatch",
                     "请求 Content-Type 与准备上传时声明的类型不一致");
         }
-        if (!repository.markUploading(uploadId)) {
+        if (session.state().equals("UPLOADED") || session.state().equals("CONFIRMED")) {
+            return completedLocalStatus(session);
+        }
+        if (!session.state().equals("PREPARED") && !session.state().equals("UPLOADING")) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "upload_not_writable",
+                    "上传会话已使用、过期或状态无效");
+        }
+
+        UploadChunkRange range = parseContentRange(
+                contentRange, contentLength, session.expectedSize());
+        if (!repository.markUploading(uploadId, Instant.now().plus(validatedTtl()))) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "upload_not_writable",
                     "上传会话已使用、过期或状态无效");
         }
         try {
-            StoredObjectMetadata metadata = localStorage.write(
-                    session.objectKey(), session.mimeType(), session.expectedSize(), inputStream);
-            repository.markUploaded(uploadId, metadata);
+            LocalUploadWriteResult result = localStorage.writeChunk(
+                    uploadId,
+                    session.objectKey(),
+                    session.mimeType(),
+                    session.expectedSize(),
+                    range.start(),
+                    range.length(),
+                    inputStream);
+            if (result.complete()) {
+                repository.markUploaded(uploadId, result.metadata());
+            }
+            return new LocalUploadStatus(
+                    result.uploadedBytes(),
+                    session.expectedSize(),
+                    result.complete(),
+                    localChunkSize());
+        } catch (UploadOffsetMismatchException exception) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "upload_offset_mismatch",
+                    "上传分片位置不连续，请从字节 " + exception.expectedOffset() + " 继续");
         } catch (IOException exception) {
-            repository.markFailed(uploadId);
-            try {
-                localStorage.delete(session.objectKey());
-            } catch (IOException ignored) {
-                // The primary failure is returned; a non-existent partial file is harmless.
+            if (!range.chunked()) {
+                repository.markFailed(uploadId);
+                try {
+                    localStorage.delete(uploadId, session.objectKey());
+                } catch (IOException ignored) {
+                    // The primary failure is returned; missing partial data is harmless.
+                }
             }
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "local_upload_failed",
-                    "本机资源写入失败或内容大小不匹配");
+                    "本机上传分片写入失败或内容不匹配");
         }
+    }
+
+    public LocalUploadStatus localUploadStatus(
+            UUID uploadId, AuthenticatedUser actor) {
+        UploadSession session = requireSession(uploadId, actor.id());
+        ensureEditableAndUnexpired(session, actor);
+        requireLocalSession(session);
+        if (!RESUMABLE_UPLOAD_STATES.contains(session.state())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "upload_not_resumable",
+                    "上传会话当前不可继续");
+        }
+        try {
+            long uploadedBytes = localStorage.uploadedBytes(
+                    session.id(), session.objectKey(), session.expectedSize());
+            boolean complete = uploadedBytes == session.expectedSize();
+            if (complete && session.state().equals("UPLOADING")) {
+                repository.markUploaded(uploadId, localStorage.recoverCompleted(
+                        session.id(),
+                        session.objectKey(),
+                        session.mimeType(),
+                        session.expectedSize()));
+            }
+            if ((session.state().equals("UPLOADED") || session.state().equals("CONFIRMED"))
+                    && !complete) {
+                throw new IOException("数据库记录为已上传，但本机资源并不完整");
+            }
+            return new LocalUploadStatus(
+                    uploadedBytes, session.expectedSize(), complete, localChunkSize());
+        } catch (IOException exception) {
+            throw new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "local_upload_unavailable",
+                    "无法读取本机上传进度");
+        }
+    }
+
+    private LocalUploadStatus completedLocalStatus(UploadSession session) {
+        try {
+            long uploadedBytes = localStorage.uploadedBytes(
+                    session.id(), session.objectKey(), session.expectedSize());
+            if (uploadedBytes != session.expectedSize()) {
+                throw new IOException("已上传资源不完整");
+            }
+            return new LocalUploadStatus(
+                    uploadedBytes, session.expectedSize(), true, localChunkSize());
+        } catch (IOException exception) {
+            throw new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "local_upload_unavailable",
+                    "无法读取已上传的本机资源");
+        }
+    }
+
+    private void requireLocalSession(UploadSession session) {
+        if (session.storageMode() != StorageMode.LOCAL) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "wrong_upload_target",
+                    "该上传会话不使用本机存储");
+        }
+    }
+
+    private UploadChunkRange parseContentRange(
+            String contentRange, long contentLength, long expectedSize) {
+        if (contentRange == null || contentRange.isBlank()) {
+            if (contentLength != expectedSize) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "upload_size_mismatch",
+                        "请求体大小与准备上传时声明的大小不一致");
+            }
+            return new UploadChunkRange(0, contentLength, false);
+        }
+
+        Matcher matcher = CONTENT_RANGE.matcher(contentRange.strip());
+        if (!matcher.matches()) {
+            throw invalidContentRange("Content-Range 必须使用 bytes start-end/total 格式");
+        }
+        try {
+            long start = Long.parseLong(matcher.group(1));
+            long end = Long.parseLong(matcher.group(2));
+            long total = Long.parseLong(matcher.group(3));
+            long length = Math.addExact(Math.subtractExact(end, start), 1);
+            if (start < 0 || end < start || end >= total || total != expectedSize) {
+                throw invalidContentRange("上传分片范围与准备上传时声明的大小不一致");
+            }
+            if (contentLength != length) {
+                throw invalidContentRange("Content-Length 与 Content-Range 不一致");
+            }
+            if (length > localChunkSize()) {
+                throw invalidContentRange("上传分片超过服务器允许的分片大小");
+            }
+            return new UploadChunkRange(start, length, true);
+        } catch (NumberFormatException | ArithmeticException exception) {
+            throw invalidContentRange("Content-Range 数值无效");
+        }
+    }
+
+    private ApiException invalidContentRange(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_content_range", message);
+    }
+
+    private long localChunkSize() {
+        if (properties.getLocalUploadChunkSize() == null) {
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "invalid_storage_configuration",
+                    "本机上传分片大小未配置");
+        }
+        long bytes = properties.getLocalUploadChunkSize().toBytes();
+        if (bytes < MIN_LOCAL_CHUNK_SIZE || bytes > MAX_LOCAL_CHUNK_SIZE) {
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "invalid_storage_configuration",
+                    "本机上传分片大小必须在 1 MiB 到 90 MiB 之间");
+        }
+        return bytes;
+    }
+
+    private record UploadChunkRange(long start, long length, boolean chunked) {
     }
 
     @Transactional

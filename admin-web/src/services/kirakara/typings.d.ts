@@ -480,6 +480,8 @@ declare namespace API {
     provider?: string;
     method?: string;
     uploadUrl?: string;
+    transferMode?: "SINGLE" | "CHUNKED";
+    chunkSize?: number;
     headers?: Record<string, any>;
     expiresAt?: string;
   };

@@ -17,7 +17,7 @@
         "tags": [
           "upload-controller"
         ],
-        "summary": "向本机开发存储写入资源",
+        "summary": "向本机存储写入资源分片",
         "operationId": "uploadLocalResource",
         "parameters": [
           {
@@ -45,11 +45,105 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Content-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "分片已持久化",
+            "headers": {
+              "Upload-Chunk-Size": {
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "Upload-Offset": {
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "Upload-Complete": {
+                "style": "simple",
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "Upload-Length": {
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "managementSession": []
+          }
+        ]
+      },
+      "head": {
+        "tags": [
+          "upload-controller"
+        ],
+        "summary": "读取本机分片上传进度",
+        "operationId": "getLocalUploadStatus",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已返回服务端持久化进度",
+            "headers": {
+              "Upload-Chunk-Size": {
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "Upload-Offset": {
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "Upload-Complete": {
+                "style": "simple",
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "Upload-Length": {
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3269,6 +3363,17 @@
           },
           "uploadUrl": {
             "type": "string"
+          },
+          "transferMode": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "CHUNKED"
+            ]
+          },
+          "chunkSize": {
+            "type": "integer",
+            "format": "int64"
           },
           "headers": {
             "type": "object",

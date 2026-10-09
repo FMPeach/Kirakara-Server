@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +17,7 @@ import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -191,6 +194,137 @@ class StorageUploadIT {
                 .param("submissionId", Long.parseLong(submissionId))
                 .query(Long.class)
                 .single()).isEqualTo(4);
+    }
+
+    @Test
+    void resumesLocalUploadChunksAndReportsAuthoritativeOffset() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie csrf = csrf(submitter.sessionCookie());
+        String submissionId = createDraft(submitter.sessionCookie(), csrf);
+        byte[] body = "resumable-video-content".getBytes(StandardCharsets.UTF_8);
+        JsonNode prepared = objectMapper.readTree(postJson(
+                "/api/manage/uploads/prepare",
+                new PrepareUploadRequest(
+                        submissionId,
+                        AssetType.video,
+                        "resumable.mp4",
+                        "video/mp4",
+                        (long) body.length),
+                submitter.sessionCookie(),
+                csrf));
+        String uploadUrl = prepared.get("uploadUrl").asString();
+        UUID uploadId = UUID.fromString(prepared.get("uploadId").asString());
+        assertThat(prepared.get("transferMode").asString()).isEqualTo("CHUNKED");
+        assertThat(prepared.get("chunkSize").asLong()).isEqualTo(64L * 1024 * 1024);
+        jdbcClient.sql("""
+                        UPDATE upload_sessions
+                        SET expires_at = CURRENT_TIMESTAMP + INTERVAL '1 minute'
+                        WHERE id = :uploadId
+                        """)
+                .param("uploadId", uploadId)
+                .update();
+
+        byte[] first = Arrays.copyOfRange(body, 0, 8);
+        mockMvc.perform(put(uploadUrl)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes 0-7/" + body.length)
+                        .contentType("video/mp4")
+                        .content(first))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Upload-Offset", "8"))
+                .andExpect(header().string("Upload-Complete", "false"));
+        assertThat(jdbcClient.sql("""
+                        SELECT expires_at > CURRENT_TIMESTAMP + INTERVAL '20 minutes'
+                        FROM upload_sessions
+                        WHERE id = :uploadId
+                        """)
+                .param("uploadId", uploadId)
+                .query(Boolean.class)
+                .single()).isTrue();
+
+        mockMvc.perform(head(uploadUrl).cookie(submitter.sessionCookie()))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Upload-Offset", "8"))
+                .andExpect(header().string("Upload-Length", String.valueOf(body.length)));
+
+        mockMvc.perform(put(uploadUrl)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes 0-7/" + body.length)
+                        .contentType("video/mp4")
+                        .content(first))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Upload-Offset", "8"));
+
+        mockMvc.perform(put(uploadUrl)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes 9-9/" + body.length)
+                        .contentType("video/mp4")
+                        .content(new byte[] {body[9]}))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("upload_offset_mismatch"));
+
+        byte[] remainder = Arrays.copyOfRange(body, 8, body.length);
+        mockMvc.perform(put(uploadUrl)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .header(HttpHeaders.CONTENT_RANGE,
+                                "bytes 8-" + (body.length - 1) + "/" + body.length)
+                        .contentType("video/mp4")
+                        .content(remainder))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Upload-Offset", String.valueOf(body.length)))
+                .andExpect(header().string("Upload-Complete", "true"));
+
+        JsonNode confirmed = objectMapper.readTree(postJson(
+                "/api/manage/uploads/confirm",
+                new ConfirmUploadRequest(uploadId),
+                submitter.sessionCookie(),
+                csrf));
+        assertThat(Files.readAllBytes(localPath(confirmed))).isEqualTo(body);
+        assertThat(uploadState(uploadId)).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void deletedDraftCleanupRemovesIncompleteLocalChunks() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie csrf = csrf(submitter.sessionCookie());
+        String submissionId = createDraft(submitter.sessionCookie(), csrf);
+        byte[] body = "unfinished-upload".getBytes(StandardCharsets.UTF_8);
+        JsonNode prepared = objectMapper.readTree(postJson(
+                "/api/manage/uploads/prepare",
+                new PrepareUploadRequest(
+                        submissionId,
+                        AssetType.video,
+                        "unfinished.mp4",
+                        "video/mp4",
+                        (long) body.length),
+                submitter.sessionCookie(),
+                csrf));
+        UUID uploadId = UUID.fromString(prepared.get("uploadId").asString());
+        byte[] first = Arrays.copyOfRange(body, 0, 5);
+        mockMvc.perform(put(prepared.get("uploadUrl").asString())
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes 0-4/" + body.length)
+                        .contentType("video/mp4")
+                        .content(first))
+                .andExpect(status().isNoContent());
+        Path partial = LOCAL_ROOT.resolve(".upload-tmp").resolve(uploadId + ".part");
+        assertThat(partial).exists();
+
+        mockMvc.perform(delete("/api/manage/submissions/{id}", submissionId)
+                        .cookie(submitter.sessionCookie(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent());
+        makeCleanupDue(submissionId);
+
+        assertThat(draftUploadCleanupWorker.purgeDueUploads()).isEqualTo(1);
+        assertThat(partial).doesNotExist();
+        assertThat(uploadState(uploadId)).isEqualTo("DELETED");
+        assertThat(cleanupState(uploadId)).isEqualTo("PURGED");
     }
 
     @Test
@@ -484,9 +618,12 @@ class StorageUploadIT {
                 login.sessionCookie(),
                 csrf));
         assertThat(prepared.get("provider").asString()).isEqualTo("local");
+        assertThat(prepared.get("transferMode").asString()).isEqualTo("CHUNKED");
         mockMvc.perform(put(prepared.get("uploadUrl").asString())
                         .cookie(login.sessionCookie(), csrf)
                         .header("X-XSRF-TOKEN", csrf.getValue())
+                        .header(HttpHeaders.CONTENT_RANGE,
+                                "bytes 0-" + (body.length - 1) + "/" + body.length)
                         .contentType(mimeType)
                         .content(body))
                 .andExpect(status().isNoContent());

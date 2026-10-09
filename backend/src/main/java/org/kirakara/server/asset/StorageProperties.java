@@ -3,11 +3,13 @@ package org.kirakara.server.asset;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 @ConfigurationProperties(prefix = "kirakara.storage")
 public class StorageProperties {
 
     private Path localRoot = Path.of("var", "media");
+    private DataSize localUploadChunkSize = DataSize.ofMegabytes(64);
     private Duration uploadSessionTtl = Duration.ofMinutes(30);
     private final S3Credentials s3 = new S3Credentials();
 
@@ -17,6 +19,14 @@ public class StorageProperties {
 
     public void setLocalRoot(Path localRoot) {
         this.localRoot = localRoot;
+    }
+
+    public DataSize getLocalUploadChunkSize() {
+        return localUploadChunkSize;
+    }
+
+    public void setLocalUploadChunkSize(DataSize localUploadChunkSize) {
+        this.localUploadChunkSize = localUploadChunkSize;
     }
 
     public Duration getUploadSessionTtl() {

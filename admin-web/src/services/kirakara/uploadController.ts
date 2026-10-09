@@ -17,7 +17,7 @@ export async function confirmUpload(
   });
 }
 
-/** 向本机开发存储写入资源 PUT /api/manage/uploads/local/${param0} */
+/** 向本机存储写入资源分片 PUT /api/manage/uploads/local/${param0} */
 export async function uploadLocalResource(
   // 叠加生成的Param类型 (非body参数swagger默认没有生成对象)
   params: API.uploadLocalResourceParams,

@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DraftUploadCleanupService {
 
     private static final Set<String> SAFE_UPLOAD_STATES = Set.of(
-            "PREPARED", "UPLOADED", "CONFIRMED", "FAILED", "EXPIRED");
+            "PREPARED", "UPLOADING", "UPLOADED", "CONFIRMED", "FAILED", "EXPIRED");
 
     private final DraftUploadCleanupRepository repository;
     private final ManagedStorageObjectDeletionService storageDeletionService;

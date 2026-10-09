@@ -51,13 +51,65 @@ export function toSubmissionResource(
   };
 }
 
-function putFile(
+const LOCAL_CHUNK_RETRY_LIMIT = 3;
+
+interface UploadStatusHeaders {
+  offset: number;
+  length: number;
+  complete: boolean;
+}
+
+class UploadHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'UploadHttpError';
+    this.status = status;
+  }
+}
+
+function numericHeader(request: XMLHttpRequest, name: string): number | undefined {
+  const raw = request.getResponseHeader(name);
+  if (raw === null) {
+    return undefined;
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`上传响应包含无效的 ${name}`);
+  }
+  return value;
+}
+
+function uploadStatusHeaders(
+  request: XMLHttpRequest,
+): UploadStatusHeaders | undefined {
+  const offset = numericHeader(request, 'Upload-Offset');
+  const length = numericHeader(request, 'Upload-Length');
+  const completeHeader = request.getResponseHeader('Upload-Complete');
+  if (offset === undefined && length === undefined && completeHeader === null) {
+    return undefined;
+  }
+  if (offset === undefined || length === undefined
+    || (completeHeader !== 'true' && completeHeader !== 'false')) {
+    throw new Error('上传响应缺少有效的服务端进度');
+  }
+  return {
+    offset,
+    length,
+    complete: completeHeader === 'true',
+  };
+}
+
+function sendBlob(
   url: string,
   method: string,
   headers: Record<string, unknown>,
-  file: File,
-  onProgress?: (percent: number) => void,
-): Promise<void> {
+  body: Blob,
+  progressBase: number,
+  totalSize: number,
+  onProgress?: (loadedBytes: number) => void,
+): Promise<UploadStatusHeaders | undefined> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const sameOrigin = url.startsWith('/');
@@ -78,28 +130,172 @@ function putFile(
     }
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {
-        onProgress?.(Math.round((event.loaded / event.total) * 100));
+        onProgress?.(Math.min(totalSize, progressBase + event.loaded));
       }
     };
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) {
-        onProgress?.(100);
-        resolve();
+        onProgress?.(Math.min(totalSize, progressBase + body.size));
+        try {
+          resolve(uploadStatusHeaders(request));
+        } catch (error) {
+          reject(error);
+        }
       } else {
-        reject(new Error(apiErrorMessage(
-          request.responseText,
-          `资源上传失败（HTTP ${request.status}）`,
-        )));
+        reject(new UploadHttpError(
+          request.status,
+          apiErrorMessage(
+            request.responseText,
+            `资源上传失败（HTTP ${request.status}）`,
+          ),
+        ));
       }
     };
-    request.onerror = () => reject(new Error(
+    request.onerror = () => reject(new UploadHttpError(
+      0,
       sameOrigin
         ? '本机资源上传失败'
         : '对象存储直传失败，请检查 bucket CORS 和网络配置',
     ));
-    request.onabort = () => reject(new Error('资源上传已取消'));
-    request.send(file);
+    request.onabort = () => reject(new UploadHttpError(0, '资源上传已取消'));
+    request.send(body);
   });
+}
+
+function readLocalUploadStatus(url: string): Promise<UploadStatusHeaders> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('HEAD', url);
+    request.withCredentials = true;
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        try {
+          const status = uploadStatusHeaders(request);
+          if (!status) {
+            reject(new Error('上传状态响应缺少服务端进度'));
+            return;
+          }
+          resolve(status);
+        } catch (error) {
+          reject(error);
+        }
+      } else {
+        reject(new UploadHttpError(
+          request.status,
+          apiErrorMessage(
+            request.responseText,
+            `无法读取上传进度（HTTP ${request.status}）`,
+          ),
+        ));
+      }
+    };
+    request.onerror = () => reject(new UploadHttpError(0, '无法读取上传进度'));
+    request.send();
+  });
+}
+
+function retryableUploadError(error: unknown): boolean {
+  return error instanceof UploadHttpError
+    && (error.status === 0
+      || error.status === 408
+      || error.status === 409
+      || error.status === 425
+      || error.status === 429
+      || error.status >= 500);
+}
+
+function retryDelay(attempt: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 500 * (2 ** Math.max(0, attempt - 1)));
+  });
+}
+
+export async function uploadLocalFileInChunks(
+  url: string,
+  method: string,
+  headers: Record<string, unknown>,
+  file: File,
+  chunkSize: number,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) {
+    throw new Error('服务器返回的上传分片大小无效');
+  }
+
+  let offset = 0;
+  let attempts = 0;
+  let reportedPercent = 0;
+  const reportBytes = (loadedBytes: number) => {
+    const percent = Math.round((loadedBytes / file.size) * 100);
+    reportedPercent = Math.max(reportedPercent, Math.min(100, percent));
+    onProgress?.(reportedPercent);
+  };
+
+  while (offset < file.size) {
+    const end = Math.min(file.size, offset + chunkSize);
+    const body = file.slice(offset, end, file.type || 'application/octet-stream');
+    const chunkHeaders = {
+      ...headers,
+      'Content-Range': `bytes ${offset}-${end - 1}/${file.size}`,
+    };
+    try {
+      const response = await sendBlob(
+        url,
+        method,
+        chunkHeaders,
+        body,
+        offset,
+        file.size,
+        reportBytes,
+      );
+      const nextOffset = response?.offset ?? end;
+      if (response && response.length !== file.size) {
+        throw new Error('服务器上传长度与本地文件不一致');
+      }
+      if (nextOffset <= offset || nextOffset > file.size) {
+        throw new Error('服务器返回的上传偏移无效');
+      }
+      offset = nextOffset;
+      attempts = 0;
+      reportBytes(offset);
+    } catch (error) {
+      if (error instanceof UploadHttpError && error.status === 413) {
+        throw new Error('上传分片仍被网关拒绝，请检查 Cloudflare 最大上传大小');
+      }
+      if (!retryableUploadError(error)) {
+        throw error;
+      }
+
+      let status: UploadStatusHeaders | undefined;
+      try {
+        status = await readLocalUploadStatus(url);
+      } catch {
+        status = undefined;
+      }
+      if (status) {
+        if (status.length !== file.size || status.offset > file.size) {
+          throw new Error('服务器上传进度与本地文件不一致');
+        }
+        if (status.complete) {
+          reportBytes(file.size);
+          return;
+        }
+        if (status.offset !== offset) {
+          offset = status.offset;
+          attempts = 0;
+          reportBytes(offset);
+          continue;
+        }
+      }
+
+      attempts += 1;
+      if (attempts > LOCAL_CHUNK_RETRY_LIMIT) {
+        throw error;
+      }
+      await retryDelay(attempts);
+    }
+  }
+  reportBytes(file.size);
 }
 
 export async function uploadSubmissionResource(
@@ -123,13 +319,26 @@ export async function uploadSubmissionResource(
   }
   const uploadId = required(prepared.uploadId, '准备上传响应缺少会话 ID');
   const uploadUrl = required(prepared.uploadUrl, '准备上传响应缺少目标 URL');
-  await putFile(
-    uploadUrl,
-    prepared.method ?? 'PUT',
-    prepared.headers ?? {},
-    file,
-    onProgress,
-  );
+  if (prepared.transferMode === 'CHUNKED') {
+    await uploadLocalFileInChunks(
+      uploadUrl,
+      prepared.method ?? 'PUT',
+      prepared.headers ?? {},
+      file,
+      prepared.chunkSize ?? 0,
+      onProgress,
+    );
+  } else {
+    await sendBlob(
+      uploadUrl,
+      prepared.method ?? 'PUT',
+      prepared.headers ?? {},
+      file,
+      0,
+      file.size,
+      (loadedBytes) => onProgress?.(Math.round((loadedBytes / file.size) * 100)),
+    );
+  }
   await ensureCsrfCookie();
   try {
     return toSubmissionResource(await confirmUploadRequest({ uploadId }));

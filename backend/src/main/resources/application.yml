@@ -56,6 +56,7 @@ kirakara:
     ranking-limit: ${KIRAKARA_CATALOG_RANKING_LIMIT:100}
   storage:
     local-root: ${KIRAKARA_STORAGE_LOCAL_ROOT:./var/media}
+    local-upload-chunk-size: ${KIRAKARA_STORAGE_LOCAL_UPLOAD_CHUNK_SIZE:64MB}
     upload-session-ttl: ${KIRAKARA_STORAGE_UPLOAD_SESSION_TTL:30m}
     draft-cleanup:
       grace-period: ${KIRAKARA_DRAFT_UPLOAD_CLEANUP_GRACE_PERIOD:3d}

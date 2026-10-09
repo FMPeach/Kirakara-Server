@@ -118,15 +118,17 @@ class UploadRepository {
                 .optional();
     }
 
-    boolean markUploading(UUID uploadId) {
+    boolean markUploading(UUID uploadId, Instant expiresAt) {
         return jdbcClient.sql("""
                 UPDATE upload_sessions
-                SET state = 'UPLOADING'
+                SET state = 'UPLOADING',
+                    expires_at = :expiresAt
                 WHERE id = :uploadId
-                  AND state = 'PREPARED'
+                  AND state IN ('PREPARED', 'UPLOADING')
                   AND expires_at > CURRENT_TIMESTAMP
                 """)
                 .param("uploadId", uploadId)
+                .param("expiresAt", Timestamp.from(expiresAt))
                 .update() == 1;
     }
 

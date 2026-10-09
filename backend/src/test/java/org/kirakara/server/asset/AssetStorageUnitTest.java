@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.kirakara.server.common.api.ApiException;
@@ -69,6 +71,97 @@ class AssetStorageUnitTest {
                         new ByteArrayInputStream(content)))
                 .isInstanceOf(java.io.IOException.class)
                 .hasMessageContaining("超出");
+    }
+
+    @Test
+    void localAdapterResumesIdempotentChunksAndRemovesPartialData() throws Exception {
+        StorageProperties properties = new StorageProperties();
+        properties.setLocalRoot(temporaryDirectory);
+        LocalStorageAdapter adapter = new LocalStorageAdapter(properties);
+        UUID uploadId = UUID.randomUUID();
+        String objectKey = "submissions/8/video/chunked.mp4";
+        byte[] content = "chunked-upload-content".getBytes(StandardCharsets.UTF_8);
+        byte[] firstChunk = Arrays.copyOfRange(content, 0, 8);
+
+        LocalUploadWriteResult first = adapter.writeChunk(
+                uploadId,
+                objectKey,
+                "video/mp4",
+                content.length,
+                0,
+                firstChunk.length,
+                new ByteArrayInputStream(firstChunk));
+        assertThat(first.uploadedBytes()).isEqualTo(firstChunk.length);
+        assertThat(first.complete()).isFalse();
+
+        LocalUploadWriteResult retried = adapter.writeChunk(
+                uploadId,
+                objectKey,
+                "video/mp4",
+                content.length,
+                0,
+                firstChunk.length,
+                new ByteArrayInputStream(firstChunk));
+        assertThat(retried.uploadedBytes()).isEqualTo(firstChunk.length);
+        assertThatThrownBy(() -> adapter.writeChunk(
+                        uploadId,
+                        objectKey,
+                        "video/mp4",
+                        content.length,
+                        firstChunk.length + 1,
+                        1,
+                        new ByteArrayInputStream(new byte[] {content[firstChunk.length]})))
+                .isInstanceOf(UploadOffsetMismatchException.class)
+                .hasMessageContaining(String.valueOf(firstChunk.length));
+
+        byte[] remainder = Arrays.copyOfRange(content, firstChunk.length, content.length);
+        LocalUploadWriteResult completed = adapter.writeChunk(
+                uploadId,
+                objectKey,
+                "video/mp4",
+                content.length,
+                firstChunk.length,
+                remainder.length,
+                new ByteArrayInputStream(remainder));
+        assertThat(completed.complete()).isTrue();
+        assertThat(completed.uploadedBytes()).isEqualTo(content.length);
+        assertThat(completed.metadata().sha256()).matches("[0-9a-f]{64}");
+        assertThat(Files.readAllBytes(temporaryDirectory.resolve(objectKey))).isEqualTo(content);
+
+        UUID abandonedId = UUID.randomUUID();
+        adapter.writeChunk(
+                abandonedId,
+                "submissions/8/video/abandoned.mp4",
+                "video/mp4",
+                content.length,
+                0,
+                firstChunk.length,
+                new ByteArrayInputStream(firstChunk));
+        Path partial = temporaryDirectory.resolve(".upload-tmp").resolve(abandonedId + ".part");
+        assertThat(partial).exists();
+        adapter.delete(abandonedId, "submissions/8/video/abandoned.mp4");
+        assertThat(partial).doesNotExist();
+    }
+
+    @Test
+    void localAdapterFinalizesACompletePartialFileAfterRestart() throws Exception {
+        StorageProperties properties = new StorageProperties();
+        properties.setLocalRoot(temporaryDirectory);
+        LocalStorageAdapter adapter = new LocalStorageAdapter(properties);
+        UUID uploadId = UUID.randomUUID();
+        String objectKey = "submissions/9/video/recovered.mp4";
+        byte[] content = "complete-before-restart".getBytes(StandardCharsets.UTF_8);
+        Path partial = temporaryDirectory.resolve(".upload-tmp").resolve(uploadId + ".part");
+        Files.createDirectories(partial.getParent());
+        Files.write(partial, content);
+
+        StoredObjectMetadata recovered = adapter.recoverCompleted(
+                uploadId, objectKey, "video/mp4", content.length);
+
+        assertThat(recovered.size()).isEqualTo(content.length);
+        assertThat(recovered.sha256()).matches("[0-9a-f]{64}");
+        assertThat(partial).doesNotExist();
+        assertThat(Files.readAllBytes(temporaryDirectory.resolve(objectKey))).isEqualTo(content);
     }
 
     @Test

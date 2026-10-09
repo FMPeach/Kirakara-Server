@@ -9,6 +9,8 @@ public record PreparedUploadResponse(
         String provider,
         String method,
         String uploadUrl,
+        UploadTransferMode transferMode,
+        Long chunkSize,
         Map<String, String> headers,
         Instant expiresAt) {
 

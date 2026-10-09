@@ -41,19 +41,31 @@ class FakeXmlHttpRequest {
   static instances: FakeXmlHttpRequest[] = [];
   static nextStatus = 204;
   static nextResponseText = '';
+  static responses: Array<{
+    status?: number;
+    responseText?: string;
+    headers?: Record<string, string>;
+  }> = [];
 
   method = '';
   url = '';
-  status = FakeXmlHttpRequest.nextStatus;
-  responseText = FakeXmlHttpRequest.nextResponseText;
+  status: number;
+  responseText: string;
   withCredentials = false;
   headers = new Map<string, string>();
+  responseHeaders = new Map<string, string>();
   upload: { onprogress?: (event: ProgressEvent) => void } = {};
   onload?: () => void;
   onerror?: () => void;
   onabort?: () => void;
 
   constructor() {
+    const response = FakeXmlHttpRequest.responses.shift();
+    this.status = response?.status ?? FakeXmlHttpRequest.nextStatus;
+    this.responseText = response?.responseText ?? FakeXmlHttpRequest.nextResponseText;
+    Object.entries(response?.headers ?? {}).forEach(([name, value]) => {
+      this.responseHeaders.set(name.toLowerCase(), value);
+    });
     FakeXmlHttpRequest.instances.push(this);
   }
 
@@ -66,11 +78,16 @@ class FakeXmlHttpRequest {
     this.headers.set(name, value);
   }
 
-  send(file: File) {
+  getResponseHeader(name: string) {
+    return this.responseHeaders.get(name.toLowerCase()) ?? null;
+  }
+
+  send(file?: Blob) {
+    const size = file?.size ?? 0;
     this.upload.onprogress?.({
       lengthComputable: true,
-      loaded: file.size,
-      total: file.size,
+      loaded: size,
+      total: size,
     } as ProgressEvent);
     this.onload?.();
   }
@@ -82,6 +99,7 @@ describe('storage feature adapters', () => {
     FakeXmlHttpRequest.instances = [];
     FakeXmlHttpRequest.nextStatus = 204;
     FakeXmlHttpRequest.nextResponseText = '';
+    FakeXmlHttpRequest.responses = [];
     vi.stubGlobal('XMLHttpRequest', FakeXmlHttpRequest);
   });
 
@@ -175,6 +193,78 @@ describe('storage feature adapters', () => {
       uploadId: '00000000-0000-0000-0000-000000000001',
     });
     expect(resource.sha256).toBe('a'.repeat(64));
+  });
+
+  it('splits local resources into server-sized chunks before confirming', async () => {
+    vi.mocked(prepareUpload).mockResolvedValue({
+      uploadId: '00000000-0000-0000-0000-000000000004',
+      assetType: 'video',
+      provider: 'local',
+      method: 'PUT',
+      uploadUrl: '/api/manage/uploads/local/chunked-test',
+      transferMode: 'CHUNKED',
+      chunkSize: 4,
+      headers: { 'Content-Type': 'video/mp4' },
+    });
+    vi.mocked(confirmUpload).mockResolvedValue({
+      id: '12',
+      type: 'video',
+      provider: 'local',
+      uri: '/media/submissions/1/video/test.mp4',
+      originalFilename: 'test.mp4',
+      mimeType: 'video/mp4',
+      size: 10,
+      sha256: 'b'.repeat(64),
+      state: 'READY',
+    });
+    FakeXmlHttpRequest.responses = [
+      {
+        headers: {
+          'Upload-Offset': '4',
+          'Upload-Length': '10',
+          'Upload-Complete': 'false',
+        },
+      },
+      {
+        headers: {
+          'Upload-Offset': '8',
+          'Upload-Length': '10',
+          'Upload-Complete': 'false',
+        },
+      },
+      {
+        headers: {
+          'Upload-Offset': '10',
+          'Upload-Length': '10',
+          'Upload-Complete': 'true',
+        },
+      },
+    ];
+    const progress: number[] = [];
+
+    await uploadSubmissionResource(
+      '1',
+      'video',
+      new File(['0123456789'], 'test.mp4', { type: 'video/mp4' }),
+      (value) => progress.push(value),
+    );
+
+    expect(FakeXmlHttpRequest.instances).toHaveLength(3);
+    expect(FakeXmlHttpRequest.instances.map((request) => (
+      request.headers.get('Content-Range')
+    ))).toEqual([
+      'bytes 0-3/10',
+      'bytes 4-7/10',
+      'bytes 8-9/10',
+    ]);
+    expect(FakeXmlHttpRequest.instances.every((request) => (
+      request.withCredentials
+        && request.headers.get('X-XSRF-TOKEN') === 'csrf-test-token'
+    ))).toBe(true);
+    expect(progress.at(-1)).toBe(100);
+    expect(confirmUpload).toHaveBeenCalledWith({
+      uploadId: '00000000-0000-0000-0000-000000000004',
+    });
   });
 
   it('does not attach cookies or CSRF to an object-storage signed URL', async () => {

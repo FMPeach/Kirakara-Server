@@ -263,6 +263,7 @@ kirakara:
     ranking-limit: 100
   storage:
     local-root: D:/wwwroot/song.kirakara.moe/media
+    local-upload-chunk-size: 64MB
     upload-session-ttl: 30m
     s3:
       access-key: ""
