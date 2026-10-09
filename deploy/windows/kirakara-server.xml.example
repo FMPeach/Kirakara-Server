@@ -1,0 +1,13 @@
+<service>
+  <id>KirakaraServer</id>
+  <name>Kirakara Server</name>
+  <description>Kirakara catalog management and publication service</description>
+  <executable>%JAVA_HOME%\bin\java.exe</executable>
+  <arguments>-XX:MaxRAMPercentage=50 -jar "D:\wwwroot\bg.kirakara.moe\kirakara-server.jar" --spring.config.additional-location=file:D:/wwwroot/bg.kirakara.moe/config/application-production.yml</arguments>
+  <workingdirectory>D:\wwwroot\bg.kirakara.moe</workingdirectory>
+  <startmode>Automatic</startmode>
+  <stoptimeout>30 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <logpath>D:\wwwroot\bg.kirakara.moe\logs</logpath>
+  <log mode="roll" />
+</service>

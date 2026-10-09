@@ -7,6 +7,7 @@ spring:
       maximum-pool-size: ${KIRAKARA_DB_POOL_SIZE:10}
 
 server:
+  address: ${KIRAKARA_SERVER_ADDRESS:127.0.0.1}
   port: ${KIRAKARA_SERVER_PORT:8080}
 
 kirakara:

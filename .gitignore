@@ -11,6 +11,11 @@ Thumbs.db
 !.env.example
 application-local.yml
 application-local.yaml
+ssl.txt
+*.key
+*.pem
+*.p12
+*.pfx
 
 # Java / Maven
 backend/target/

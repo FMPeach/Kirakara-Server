@@ -1,0 +1,35 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/kirakara
+    username: kirakara
+    # Put the real password only in the deployed copy and restrict its ACL to
+    # Administrators and SYSTEM. Never commit the populated file.
+    password: CHANGE_ME
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+
+server:
+  address: 127.0.0.1
+  port: 8080
+
+kirakara:
+  security:
+    cookie-secure: true
+    cookie-same-site: Lax
+    bootstrap-admin:
+      enabled: false
+      username: FMPeach
+      password: ""
+      display-name: FMPeach
+  publication:
+    output-directory: D:/wwwroot/song.kirakara.moe
+    auto-publish: true
+    retry-on-startup: true
+    ranking-limit: 100
+  storage:
+    local-root: D:/wwwroot/song.kirakara.moe/media
+    upload-session-ttl: 30m
+    s3:
+      access-key: ""
+      secret-key: ""

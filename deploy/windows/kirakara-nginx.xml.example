@@ -1,0 +1,15 @@
+<service>
+  <id>KirakaraNginx</id>
+  <name>Kirakara NGINX</name>
+  <description>Kirakara static catalog, media, admin UI, and reverse proxy</description>
+  <executable>D:\WebServices\nginx\nginx.exe</executable>
+  <arguments>-p D:\WebServices\nginx -c conf\nginx.conf</arguments>
+  <stopexecutable>D:\WebServices\nginx\nginx.exe</stopexecutable>
+  <stoparguments>-p D:\WebServices\nginx -c conf\nginx.conf -s quit</stoparguments>
+  <workingdirectory>D:\WebServices\nginx</workingdirectory>
+  <startmode>Automatic</startmode>
+  <stoptimeout>30 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <logpath>D:\WebServices\nginx\service-logs</logpath>
+  <log mode="roll" />
+</service>

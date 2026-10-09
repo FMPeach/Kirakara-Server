@@ -1,0 +1,185 @@
+worker_processes 1;
+
+error_log D:/WebServices/nginx/logs/error.log warn;
+pid D:/WebServices/nginx/logs/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include mime.types;
+    default_type application/octet-stream;
+
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                    '$status $body_bytes_sent "$http_referer" '
+                    '"$http_user_agent" "$http_x_forwarded_for"';
+    access_log D:/WebServices/nginx/logs/access.log main;
+
+    sendfile on;
+    keepalive_timeout 65;
+    server_tokens off;
+
+    upstream kirakara_backend {
+        server 127.0.0.1:8080;
+        keepalive 16;
+    }
+
+    server {
+        listen 80 default_server;
+        server_name _;
+        return 404;
+    }
+
+    server {
+        listen 80;
+        server_name song.kirakara.moe;
+        return 308 https://song.kirakara.moe$request_uri;
+    }
+
+    server {
+        listen 80;
+        server_name bg.kirakara.moe;
+        return 308 https://bg.kirakara.moe$request_uri;
+    }
+
+    # App catalog and locally stored media. The four extensionless API paths
+    # match Kirakara App; /catalog/*.json remains available for compatibility.
+    server {
+        listen 443 ssl;
+        server_name song.kirakara.moe;
+        root D:/wwwroot/song.kirakara.moe;
+
+        ssl_certificate D:/WebServices/nginx/conf/ssl/kirakara.fullchain.pem;
+        ssl_certificate_key D:/WebServices/nginx/conf/ssl/kirakara.key.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_cache shared:KirakaraSSL:10m;
+        ssl_session_timeout 1d;
+        ssl_session_tickets off;
+
+        add_header X-Content-Type-Options nosniff always;
+
+        location = /api/catalog/artists {
+            try_files /artists.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /api/catalog/songs {
+            try_files /songs.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /api/catalog/categories {
+            try_files /categories.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /api/catalog/rankings {
+            try_files /rankings.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /catalog/artists.json {
+            try_files /artists.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /catalog/songs.json {
+            try_files /songs.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /catalog/categories.json {
+            try_files /categories.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location = /catalog/rankings.json {
+            try_files /rankings.json =404;
+            default_type application/json;
+            add_header Cache-Control "public, max-age=300" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location /media/ {
+            try_files $uri =404;
+            add_header Cache-Control "public, max-age=86400" always;
+            add_header X-Content-Type-Options nosniff always;
+        }
+
+        location / {
+            return 404;
+        }
+    }
+
+    # The management UI and Java API stay same-origin for HttpOnly session
+    # cookies and CSRF. Port 443 works through Cloudflare's ordinary proxy;
+    # 9178 is retained for origin-direct/manual-SNI testing.
+    server {
+        listen 443 ssl;
+        listen 9178 ssl;
+        server_name bg.kirakara.moe;
+        root D:/wwwroot/bg.kirakara.moe;
+
+        ssl_certificate D:/WebServices/nginx/conf/ssl/kirakara.fullchain.pem;
+        ssl_certificate_key D:/WebServices/nginx/conf/ssl/kirakara.key.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_cache shared:KirakaraSSL:10m;
+        ssl_session_timeout 1d;
+        ssl_session_tickets off;
+
+        add_header X-Content-Type-Options nosniff always;
+
+        location = / {
+            return 302 /admin/;
+        }
+
+        location = /admin {
+            return 301 /admin/;
+        }
+
+        location /admin/ {
+            try_files $uri $uri/ /admin/index.html;
+        }
+
+        location ^~ /api/manage/uploads/local/ {
+            client_max_body_size 5g;
+            proxy_request_buffering off;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Host $http_host;
+            proxy_set_header X-Forwarded-Port $server_port;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_pass http://kirakara_backend;
+        }
+
+        location /api/manage/ {
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Host $http_host;
+            proxy_set_header X-Forwarded-Port $server_port;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_pass http://kirakara_backend;
+        }
+
+        location / {
+            return 404;
+        }
+    }
+}
