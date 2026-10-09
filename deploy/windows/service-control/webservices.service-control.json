@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "displayName": "Kirakara network services",
+  "services": [
+    "KirakaraNginx"
+  ],
+  "nginx": {
+    "service": "KirakaraNginx",
+    "root": "D:\\WebServices\\nginx",
+    "config": "conf\\nginx.conf"
+  }
+}

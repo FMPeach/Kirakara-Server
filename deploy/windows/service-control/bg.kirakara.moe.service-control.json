@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "displayName": "bg.kirakara.moe",
+  "services": [
+    "KirakaraServer"
+  ],
+  "healthChecks": [
+    {
+      "name": "backend-health",
+      "url": "http://127.0.0.1:8080/actuator/health",
+      "expectedStatus": 200,
+      "timeoutSeconds": 60
+    }
+  ]
+}
