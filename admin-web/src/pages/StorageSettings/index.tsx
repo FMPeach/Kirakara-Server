@@ -13,6 +13,7 @@ import {
 } from '@ant-design/pro-components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Result, Space, Spin, Tag, Typography } from 'antd';
+import { BoundedText } from '@/components/BoundedText';
 import {
   type StorageSettingsInput,
   storageSettingsQueryOptions,
@@ -50,7 +51,7 @@ export default function StorageSettingsPage() {
           showIcon
           title={settings.activeReady ? '当前存储已就绪' : '当前存储尚未就绪'}
           description={settings.issues.length > 0
-            ? settings.issues.join('；')
+            ? <BoundedText value={settings.issues.join('；')} />
             : undefined}
         />
         <ProForm<StorageSettingsInput>
@@ -112,7 +113,7 @@ export default function StorageSettingsPage() {
             variant="outlined"
           >
             <Typography.Paragraph>
-              文件目录：<Typography.Text code>{settings.localRoot}</Typography.Text>
+              文件目录：<BoundedText code value={settings.localRoot} />
             </Typography.Paragraph>
             <ProFormText
               name="publicBaseUri"

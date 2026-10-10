@@ -13,6 +13,7 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { BoundedHeading, BoundedText } from '@/components/BoundedText';
 import { createPendingArtist, suggestArtists } from '@/features/artists/api';
 import type { SubmissionArtistFormRow } from '@/features/submissions/form-model';
 import styles from './index.module.css';
@@ -230,8 +231,13 @@ export default function ArtistRelationTags({
                 removeRelation(index);
               }}
             >
-              {isPrimary && <StarFilled />} {name}
-              {pending ? '（待审核）' : disabled ? '（不可用）' : ''}
+              {isPrimary && <StarFilled />}
+              <span
+                className={styles.tagText}
+                title={`${name}${pending ? '（待审核）' : disabled ? '（不可用）' : ''}`}
+              >
+                {name}{pending ? '（待审核）' : disabled ? '（不可用）' : ''}
+              </span>
             </Tag>
           );
           if (readonly) {
@@ -242,7 +248,7 @@ export default function ArtistRelationTags({
               key={`${relation.artistId}:${index}`}
               placement="bottomLeft"
               trigger="click"
-              title={name}
+              title={<BoundedText strong value={name} />}
               content={(
                 <Space className={styles.settings} orientation="vertical" size={12}>
                   <div>
@@ -301,7 +307,9 @@ export default function ArtistRelationTags({
         okButtonProps={{ disabled: !newArtist && !pendingArtistId }}
         okText="添加关联"
         open={matchOpen}
-        title={newArtist ? '新建待审核歌手' : `匹配“${matchKeyword}”`}
+        title={(
+          <BoundedHeading value={newArtist ? '新建待审核歌手' : `匹配“${matchKeyword}”`} />
+        )}
         onCancel={closeMatchDialog}
         onOk={async () => {
           if (newArtist) {
@@ -339,7 +347,7 @@ export default function ArtistRelationTags({
           {newArtist ? (
             <Space className={styles.displayChoice}>
               <Typography.Text>歌手名称</Typography.Text>
-              <Typography.Text strong>{matchKeyword}</Typography.Text>
+              <BoundedText strong value={matchKeyword} />
             </Space>
           ) : (
             <Radio.Group

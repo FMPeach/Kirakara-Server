@@ -9,8 +9,13 @@ import {
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Space, Tag, Typography } from 'antd';
+import { App, Button, Descriptions, Tag } from 'antd';
 import { useRef } from 'react';
+import {
+  BoundedHeading,
+  BoundedText,
+  BoundedTextStack,
+} from '@/components/BoundedText';
 import {
   createTag,
   deleteTag,
@@ -73,7 +78,7 @@ function TagEditor({ tag, reload }: { tag?: TagView; reload: () => void }) {
   const { message } = App.useApp();
   return (
     <ModalForm<TagMutationInput>
-      title={tag ? `编辑 ${tag.name}` : '创建标签'}
+      title={<BoundedHeading value={tag ? `编辑 ${tag.name}` : '创建标签'} />}
       trigger={
         tag ? (
           <Button type="link">编辑</Button>
@@ -124,7 +129,7 @@ function MergeTagModal({ source, reload }: { source: TagView; reload: () => void
   const { message, modal } = App.useApp();
   return (
     <ModalForm<{ targetId: string }>
-      title={`合并标签 ${source.name}`}
+      title={<BoundedHeading value={`合并标签 ${source.name}`} />}
       trigger={
         <Button icon={<MergeOutlined />} type="link" danger>
           合并
@@ -141,7 +146,11 @@ function MergeTagModal({ source, reload }: { source: TagView; reload: () => void
           const preview = await previewTagMerge(source.id, targetId);
           const confirmed = await new Promise<boolean>((resolve) => {
             modal.confirm({
-              title: `确认将“${preview.source.name}”合并到“${preview.target.name}”？`,
+              title: (
+                <BoundedHeading
+                  value={`确认将“${preview.source.name}”合并到“${preview.target.name}”？`}
+                />
+              ),
               icon: <MergeOutlined />,
               width: 560,
               content: (
@@ -208,14 +217,14 @@ function DeleteTagButton({ tag, reload }: { tag: TagView; reload: () => void }) 
       const preview = await previewTagDelete(tag.id);
       if (preview.mergedSourceCount > 0) {
         modal.warning({
-          title: `不能删除“${preview.tag.name}”`,
+          title: <BoundedHeading value={`不能删除“${preview.tag.name}”`} />,
           content: `仍有 ${preview.mergedSourceCount} 个已合并标签指向它，请先处理这些标签。`,
           okText: '知道了',
         });
         return;
       }
       modal.confirm({
-        title: `删除“${preview.tag.name}”？`,
+        title: <BoundedHeading value={`删除“${preview.tag.name}”？`} />,
         icon: <DeleteOutlined />,
         width: 520,
         content: (
@@ -262,15 +271,14 @@ export default function TagsPage() {
     {
       title: '标准名或别名',
       dataIndex: 'name',
+      width: 320,
       render: (_, tag) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>{tag.name}</Typography.Text>
+        <BoundedTextStack>
+          <BoundedText strong value={tag.name} />
           {tag.mergedIntoName && (
-            <Typography.Text type="secondary">
-              已合并至 {tag.mergedIntoName}
-            </Typography.Text>
+            <BoundedText type="secondary" value={`已合并至 ${tag.mergedIntoName}`} />
           )}
-        </Space>
+        </BoundedTextStack>
       ),
     },
     {
@@ -293,6 +301,7 @@ export default function TagsPage() {
     {
       title: '说明',
       search: false,
+      width: 120,
       render: (_, tag) => (
         <Tag>{statusLabels[tag.status]}</Tag>
       ),
@@ -318,7 +327,9 @@ export default function TagsPage() {
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: 880 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listTags({
             query: params.name,

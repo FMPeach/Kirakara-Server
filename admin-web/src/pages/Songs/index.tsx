@@ -16,6 +16,11 @@ import {
 import { history, useAccess } from '@umijs/max';
 import { App, Button, Drawer, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import {
+  BoundedHeading,
+  BoundedText,
+  BoundedTextStack,
+} from '@/components/BoundedText';
 import { apiErrorMessage } from '@/features/api/errors';
 import { beginSongEdit } from '@/features/submissions/api';
 import {
@@ -125,7 +130,7 @@ function RevisionDrawer({
       width="min(960px, 92vw)"
       open={open}
       onClose={onClose}
-      title={song ? `${song.title} · 媒体 revision` : '媒体 revision'}
+      title={<BoundedHeading value={song ? `${song.title} · 媒体 revision` : '媒体 revision'} />}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         {revisions.map((revision) => (
@@ -171,9 +176,9 @@ function RevisionDrawer({
               publishedAt: revision.publishedAt ?? '—',
             }}
             columns={[
-              { title: '说明', dataIndex: 'note' },
-              { title: '创建者', dataIndex: 'creator' },
-              { title: '来源', dataIndex: 'source' },
+              { title: '说明', dataIndex: 'note', ellipsis: true },
+              { title: '创建者', dataIndex: 'creator', ellipsis: true },
+              { title: '来源', dataIndex: 'source', ellipsis: true },
               { title: '发布时间', dataIndex: 'publishedAt', valueType: 'dateTime' },
               {
                 title: '资源与位置',
@@ -184,6 +189,8 @@ function RevisionDrawer({
                     size="small"
                     rowKey="id"
                     pagination={false}
+                    scroll={{ x: 725 }}
+                    tableLayout="fixed"
                     dataSource={revision.assets}
                     columns={[
                       { title: '角色', dataIndex: 'type', width: 90 },
@@ -203,13 +210,22 @@ function RevisionDrawer({
                       {
                         title: '全部位置',
                         dataIndex: 'locations',
+                        width: 360,
                         render: (locations: SongRevisionView['assets'][number]['locations']) => (
-                          <Space orientation="vertical" size={2}>
+                          <Space
+                            orientation="vertical"
+                            size={2}
+                            style={{ minWidth: 0, width: '100%' }}
+                          >
                             {locations.map((location) => (
                               <Typography.Text
                                 key={location.id}
                                 copyable={{ text: location.uri }}
                                 delete={!location.enabled}
+                                ellipsis={{
+                                  tooltip: `${location.provider} · 优先级 ${location.priority} · ${location.uri}`,
+                                }}
+                                style={{ display: 'block', maxWidth: '100%', width: '100%' }}
                               >
                                 {location.provider} · 优先级 {location.priority} · {location.uri}
                               </Typography.Text>
@@ -265,7 +281,9 @@ export default function SongsPage() {
   ) => {
     const hiding = action === 'hide';
     modal.confirm({
-      title: hiding ? `隐藏“${song.title}”？` : `恢复“${song.title}”？`,
+      title: (
+        <BoundedHeading value={hiding ? `隐藏“${song.title}”？` : `恢复“${song.title}”？`} />
+      ),
       content: hiding
         ? '歌曲会从下一次静态曲库发布中移除，媒体 revision 不删除。'
         : '歌曲会恢复为已发布状态，并沿用当前媒体 revision。',
@@ -284,7 +302,7 @@ export default function SongsPage() {
 
   const deleteSong = (song: SongOptionView) => {
     modal.confirm({
-      title: `删除“${song.title}”？`,
+      title: <BoundedHeading value={`删除“${song.title}”？`} />,
       content: '歌曲会立即退出公开曲库。3 天冷静期内可以撤销；到期后，系统会删除由本站管理的 Bucket 对象或本机文件。',
       okText: '进入删除冷静期',
       okButtonProps: { danger: true },
@@ -298,7 +316,7 @@ export default function SongsPage() {
 
   const undoDeleteSong = (song: SongOptionView) => {
     modal.confirm({
-      title: `撤销删除“${song.title}”？`,
+      title: <BoundedHeading value={`撤销删除“${song.title}”？`} />,
       content: '歌曲会恢复到删除前的发布或隐藏状态。',
       okText: '撤销删除',
       onOk: async () => {
@@ -313,17 +331,18 @@ export default function SongsPage() {
     {
       title: '标题或外显歌手',
       dataIndex: 'title',
+      width: 380,
       render: (_, song) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text strong>{song.title}</Typography.Text>
-          <Typography.Text type="secondary">{song.artistLine || '—'}</Typography.Text>
-        </Space>
+        <BoundedTextStack>
+          <BoundedText strong value={song.title} />
+          <BoundedText type="secondary" value={song.artistLine} />
+        </BoundedTextStack>
       ),
     },
     {
       title: '状态',
       dataIndex: 'status',
-      width: 120,
+      width: 160,
       valueEnum: {
         PUBLISHED: { text: '已发布', status: 'Success' },
         HIDDEN: { text: '已隐藏', status: 'Warning' },
@@ -331,18 +350,20 @@ export default function SongsPage() {
         DELETED: { text: '已删除', status: 'Error' },
       },
       render: (_, song) => (
-        <Space orientation="vertical" size={0}>
+        <BoundedTextStack>
           <Tag color={song.status === 'DELETED' ? 'error' : undefined}>
             {song.status === 'DELETED' && song.deletion?.state === 'PENDING'
               ? '待删除'
               : statusLabels[song.status]}
           </Tag>
           {deletionText(song, now) && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {deletionText(song, now)}
-            </Typography.Text>
+            <BoundedText
+              fontSize={12}
+              type="secondary"
+              value={deletionText(song, now)}
+            />
           )}
-        </Space>
+        </BoundedTextStack>
       ),
     },
     {
@@ -431,7 +452,9 @@ export default function SongsPage() {
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: access.canAdmin ? 1060 : 760 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listSongs({
             query: params.title,

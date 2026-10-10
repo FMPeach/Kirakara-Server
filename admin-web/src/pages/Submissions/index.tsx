@@ -6,8 +6,13 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { history } from '@umijs/max';
-import { App, Button, Grid, Space, Tag, Typography } from 'antd';
+import { App, Button, Grid, Space, Tag } from 'antd';
 import { useRef, useState } from 'react';
+import {
+  BoundedHeading,
+  BoundedText,
+  BoundedTextStack,
+} from '@/components/BoundedText';
 import { apiErrorMessage } from '@/features/api/errors';
 import {
   beginSongEdit,
@@ -72,7 +77,9 @@ export default function SubmissionsPage() {
 
   const confirmDelete = (submission: SubmissionSummaryView) => {
     modal.confirm({
-      title: `删除“${submission.title || '未命名草稿'}”？`,
+      title: (
+        <BoundedHeading value={`删除“${submission.title || '未命名草稿'}”？`} />
+      ),
       content:
         '投稿将从你的列表和审核队列撤下，无法在页面恢复；仅属于该草稿且未被曲库引用的上传文件，会在上传地址失效并经过安全等待期后清理。',
       okText: '删除投稿',
@@ -140,15 +147,19 @@ export default function SubmissionsPage() {
             </Tag>
             <Tag>{submissionTypeLabels[submission.type]}</Tag>
           </Space>
-          <Typography.Text strong>{submission.title || '未命名草稿'}</Typography.Text>
-          <Typography.Text type="secondary">
-            {submission.artistLine || '尚未填写 artistLine'}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            最近更新：{submission.updatedAt
+          <BoundedText strong value={submission.title} fallback="未命名草稿" />
+          <BoundedText
+            type="secondary"
+            value={submission.artistLine}
+            fallback="尚未填写 artistLine"
+          />
+          <BoundedText
+            fontSize={12}
+            type="secondary"
+            value={`最近更新：${submission.updatedAt
               ? new Date(submission.updatedAt).toLocaleString('zh-CN')
-              : '—'}
-          </Typography.Text>
+              : '—'}`}
+          />
           <Space wrap size={[0, 0]}>{submissionActions(submission)}</Space>
         </Space>
       ),
@@ -159,14 +170,14 @@ export default function SubmissionsPage() {
       dataIndex: 'title',
       width: 280,
       render: (_, submission) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text strong>
-            {submission.title || '未命名草稿'}
-          </Typography.Text>
-          <Typography.Text type="secondary">
-            {submission.artistLine || '尚未填写 artistLine'}
-          </Typography.Text>
-        </Space>
+        <BoundedTextStack>
+          <BoundedText strong value={submission.title} fallback="未命名草稿" />
+          <BoundedText
+            type="secondary"
+            value={submission.artistLine}
+            fallback="尚未填写 artistLine"
+          />
+        </BoundedTextStack>
       ),
     },
     {
@@ -214,6 +225,7 @@ export default function SubmissionsPage() {
         rowKey="id"
         scroll={{ x: compact ? undefined : 970 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listMySubmissions({
             query: params.title,

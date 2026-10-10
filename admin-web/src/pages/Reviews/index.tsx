@@ -5,7 +5,8 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { history } from '@umijs/max';
-import { Button, Space, Tag, Typography } from 'antd';
+import { Button, Tag } from 'antd';
+import { BoundedText, BoundedTextStack } from '@/components/BoundedText';
 import { listReviewQueue } from '@/features/reviews/api';
 import type {
   SubmissionStatus,
@@ -27,13 +28,15 @@ export default function ReviewsPage() {
     {
       title: '标题、外显歌手或投稿者',
       dataIndex: 'title',
+      width: 360,
       render: (_, submission) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text strong>{submission.title || '未命名投稿'}</Typography.Text>
-          <Typography.Text type="secondary">
-            {submission.artistLine || '未填写 artistLine'} · {submission.submitterName}
-          </Typography.Text>
-        </Space>
+        <BoundedTextStack>
+          <BoundedText strong value={submission.title} fallback="未命名投稿" />
+          <BoundedText
+            type="secondary"
+            value={`${submission.artistLine || '未填写 artistLine'} · ${submission.submitterName}`}
+          />
+        </BoundedTextStack>
       ),
     },
     {
@@ -103,7 +106,9 @@ export default function ReviewsPage() {
       <ProTable<SubmissionSummaryView>
         columns={columns}
         rowKey="id"
+        scroll={{ x: 1030 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listReviewQueue({
             query: params.title,

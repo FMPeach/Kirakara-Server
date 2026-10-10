@@ -9,8 +9,13 @@ import {
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
-import { App, Button, Space, Tag, Typography } from 'antd';
+import { App, Button, Tag, Typography } from 'antd';
 import { useRef } from 'react';
+import {
+  BoundedHeading,
+  BoundedText,
+  BoundedTextStack,
+} from '@/components/BoundedText';
 import {
   approveArtistReview,
   type ArtistReviewDecisionInput,
@@ -37,7 +42,7 @@ function ApproveArtistModal({
   const { message } = App.useApp();
   return (
     <ModalForm<ArtistReviewDecisionInput>
-      title={`审核歌手 · ${review.name}`}
+      title={<BoundedHeading value={`审核歌手 · ${review.name}`} />}
       trigger={<Button icon={<CheckOutlined />} type="link">通过</Button>}
       initialValues={{
         name: review.name,
@@ -84,7 +89,7 @@ function RejectArtistModal({
   const { message } = App.useApp();
   return (
     <ModalForm<{ message: string }>
-      title={`驳回歌手 · ${review.name}`}
+      title={<BoundedHeading value={`驳回歌手 · ${review.name}`} />}
       trigger={<Button danger icon={<CloseOutlined />} type="link">驳回</Button>}
       modalProps={{ destroyOnHidden: true }}
       onFinish={async (values) => {
@@ -114,11 +119,12 @@ export default function ArtistReviewsPage() {
     {
       title: '歌手名称或投稿者',
       dataIndex: 'name',
+      width: 320,
       render: (_, review) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text strong>{review.name}</Typography.Text>
-          <Typography.Text type="secondary">{review.submitterName}</Typography.Text>
-        </Space>
+        <BoundedTextStack>
+          <BoundedText strong value={review.name} />
+          <BoundedText type="secondary" value={review.submitterName} />
+        </BoundedTextStack>
       ),
     },
     {
@@ -187,7 +193,9 @@ export default function ArtistReviewsPage() {
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: 1030 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listArtistReviews({
             query: params.name,

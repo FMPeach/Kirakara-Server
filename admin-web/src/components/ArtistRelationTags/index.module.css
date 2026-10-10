@@ -3,17 +3,34 @@
 }
 
 .tags {
+  width: 100%;
   min-height: 32px;
+  min-width: 0;
   padding: 6px 8px;
+  overflow: hidden;
   border: 1px solid var(--ant-color-border);
   border-radius: 6px;
   background: var(--ant-color-bg-container);
 }
 
 .tag {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
   margin-inline-end: 0;
   cursor: pointer;
   user-select: none;
+}
+
+.tagText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tags :global(.ant-space-item) {
+  max-width: 100%;
 }
 
 .empty {
@@ -37,12 +54,28 @@
 
 .candidate {
   display: block;
+  width: 100%;
   padding: 8px 4px;
+}
+
+.candidate :global(.ant-radio-label) {
+  display: inline-block;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .displayChoice {
   justify-content: space-between;
+  min-width: 0;
   width: 100%;
+}
+
+.displayChoice :global(.ant-space-item:last-child) {
+  min-width: 0;
+  max-width: 75%;
 }
 
 .settings {

@@ -22,6 +22,11 @@ import { history, useModel, useParams } from '@umijs/max';
 import { Alert, App, Button, Form, Result, Space, Spin, Tag, Typography } from 'antd';
 import type { Key } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BoundedHeading,
+  BoundedTag,
+  BoundedText,
+} from '@/components/BoundedText';
 import { listArtists, suggestArtists } from '@/features/artists/api';
 import { listCategories } from '@/features/categories/api';
 import {
@@ -143,8 +148,18 @@ function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
       <ProTable
         columns={[
           { title: '字段', dataIndex: 'field', width: 130 },
-          { title: '当前已发布值', dataIndex: 'before' },
-          { title: '本次拟发布值', dataIndex: 'after' },
+          {
+            title: '当前已发布值',
+            dataIndex: 'before',
+            width: 360,
+            render: (_, row) => <BoundedText value={row.before} />,
+          },
+          {
+            title: '本次拟发布值',
+            dataIndex: 'after',
+            width: 360,
+            render: (_, row) => <BoundedText value={row.after} />,
+          },
           {
             title: '结果',
             dataIndex: 'changed',
@@ -156,9 +171,11 @@ function DiffPanel({ detail }: { detail: SubmissionReviewDetailView }) {
         ]}
         dataSource={rows}
         rowKey="key"
+        scroll={{ x: 940 }}
         search={false}
         options={false}
         pagination={false}
+        tableLayout="fixed"
         toolBarRender={false}
       />
     </ProCard>
@@ -171,7 +188,12 @@ function ReviewHistory({ actions }: { actions: ReviewActionView[] }) {
       <ProTable<ReviewActionView>
         columns={[
           { title: '时间', dataIndex: 'createdAt', valueType: 'dateTime', width: 180 },
-          { title: '审核员', dataIndex: 'reviewerName', width: 140 },
+          {
+            title: '审核员',
+            dataIndex: 'reviewerName',
+            width: 160,
+            render: (_, action) => <BoundedText value={action.reviewerName} />,
+          },
           {
             title: '操作',
             dataIndex: 'action',
@@ -183,13 +205,20 @@ function ReviewHistory({ actions }: { actions: ReviewActionView[] }) {
               REJECT: { text: '驳回', status: 'Error' },
             },
           },
-          { title: '说明', dataIndex: 'message' },
+          {
+            title: '说明',
+            dataIndex: 'message',
+            width: 360,
+            render: (_, action) => <BoundedText value={action.message} />,
+          },
         ]}
         dataSource={actions}
         rowKey="id"
+        scroll={{ x: 840 }}
         search={false}
         options={false}
         pagination={false}
+        tableLayout="fixed"
         toolBarRender={false}
       />
     </ProCard>
@@ -284,6 +313,7 @@ export default function ReviewEditorPage() {
     {
       title: '歌手',
       dataIndex: 'artistId',
+      width: 320,
       valueType: 'select',
       request: async ({ keyWords }) => {
         const options = keyWords?.trim()
@@ -301,6 +331,7 @@ export default function ReviewEditorPage() {
     {
       title: '角色',
       dataIndex: 'role',
+      width: 220,
       valueType: 'select',
       fieldProps: {
         showSearch: true,
@@ -437,16 +468,20 @@ export default function ReviewEditorPage() {
         resources: '—',
       };
   const descriptionColumns = [
-    { title: '标题', dataIndex: 'title' },
-    { title: 'artistLine', dataIndex: 'artistLine' },
-    { title: '主歌手', dataIndex: 'primaryArtist' },
-    { title: '媒体', dataIndex: 'resources' },
+    { title: '标题', dataIndex: 'title', ellipsis: true },
+    { title: 'artistLine', dataIndex: 'artistLine', ellipsis: true },
+    { title: '主歌手', dataIndex: 'primaryArtist', ellipsis: true },
+    { title: '媒体', dataIndex: 'resources', ellipsis: true },
   ];
 
   return (
     <PageContainer
-      title={summary.title || '未命名投稿'}
-      subTitle={`${submissionTypeLabels[summary.type]} · ${statusLabels[summary.status]}`}
+      title={<BoundedHeading value={summary.title} fallback="未命名投稿" />}
+      subTitle={(
+        <BoundedHeading
+          value={`${submissionTypeLabels[summary.type]} · ${statusLabels[summary.status]}`}
+        />
+      )}
       extra={[
         <Button
           icon={<ArrowLeftOutlined />}
@@ -476,7 +511,9 @@ export default function ReviewEditorPage() {
           <Alert
             type="warning"
             showIcon
-            title={`该投稿由 ${summary.reviewerName ?? '其他审核员'} 负责`}
+            title={(
+              <BoundedHeading value={`该投稿由 ${summary.reviewerName ?? '其他审核员'} 负责`} />
+            )}
           />
         )}
         {summary.status === 'PUBLISHED' && (
@@ -574,8 +611,10 @@ export default function ReviewEditorPage() {
                 actionRender: () => [],
               }}
               pagination={false}
+              scroll={{ x: 860 }}
               search={false}
               options={false}
+              tableLayout="fixed"
             />
             <ProFormSelect
               label="主歌手"
@@ -587,6 +626,7 @@ export default function ReviewEditorPage() {
 
           <ProCard title="分类、标签与检索提示" variant="outlined">
             <ProFormSelect
+              fieldProps={{ maxTagTextLength: 40 }}
               label="歌曲分类"
               name="categoryIds"
               mode="multiple"
@@ -633,15 +673,18 @@ export default function ReviewEditorPage() {
                     ? detail.submission.tags
                         .filter((tag) => tag.resolution !== 'REJECTED')
                         .map((tag) => (
-                          <Tag color={tag.status === 'PENDING' ? 'gold' : undefined} key={tag.id}>
-                            {tag.name}{tag.status === 'PENDING' ? '（待审核）' : ''}
-                          </Tag>
+                          <BoundedTag
+                            color={tag.status === 'PENDING' ? 'gold' : undefined}
+                            key={tag.id}
+                            text={`${tag.name}${tag.status === 'PENDING' ? '（待审核）' : ''}`}
+                          />
                         ))
                     : <Typography.Text type="secondary">尚未添加标签</Typography.Text>}
                 </Space>
               </Form.Item>
             )}
             <ProFormSelect
+              fieldProps={{ maxTagTextLength: 40 }}
               label="搜索提示"
               name="searchHints"
               mode="tags"

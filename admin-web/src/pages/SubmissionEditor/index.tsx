@@ -25,10 +25,10 @@ import {
   Result,
   Space,
   Spin,
-  Tag,
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BoundedHeading, BoundedTag, BoundedText } from '@/components/BoundedText';
 import { apiErrorMessage } from '@/features/api/errors';
 import { listCategories } from '@/features/categories/api';
 import { resolveTagEntry } from '@/features/tags/api';
@@ -114,7 +114,7 @@ function ValidationPanel({ detail }: { detail: SubmissionDetailView }) {
             <Space size={[4, 4]} wrap>
               <Typography.Text>未确认歌手：</Typography.Text>
               {validation.unmatchedArtistKeywords.map((keyword) => (
-                <Tag color="warning" key={keyword}>{keyword}</Tag>
+                <BoundedTag color="warning" key={keyword} text={keyword} />
               ))}
             </Space>
           )}
@@ -122,7 +122,7 @@ function ValidationPanel({ detail }: { detail: SubmissionDetailView }) {
             <Space size={[4, 4]} wrap>
               <Typography.Text>待审核歌手：</Typography.Text>
               {validation.pendingArtistNames.map((name) => (
-                <Tag color="gold" key={name}>{name}</Tag>
+                <BoundedTag color="gold" key={name} text={name} />
               ))}
             </Space>
           )}
@@ -130,7 +130,7 @@ function ValidationPanel({ detail }: { detail: SubmissionDetailView }) {
             <Space size={[4, 4]} wrap>
               <Typography.Text>待审核标签：</Typography.Text>
               {validation.pendingTagNames.map((name) => (
-                <Tag color="gold" key={name}>{name}</Tag>
+                <BoundedTag color="gold" key={name} text={name} />
               ))}
             </Space>
           )}
@@ -159,9 +159,11 @@ function MatchPanel({ matches }: { matches: ArtistKeywordMatchView[] }) {
             (candidate) => candidate.id === match.recommendedArtistId,
           );
           return (
-            <Tag color={recommended ? 'blue' : 'warning'} key={match.keyword}>
-              {match.keyword} → {recommended?.name ?? '无可靠精确匹配'}
-            </Tag>
+            <BoundedTag
+              color={recommended ? 'blue' : 'warning'}
+              key={match.keyword}
+              text={`${match.keyword} → ${recommended?.name ?? '无可靠精确匹配'}`}
+            />
           );
         })}
       </Space>
@@ -305,8 +307,12 @@ export default function SubmissionEditorPage() {
 
   return (
     <PageContainer
-      title={detail.submission.title || '未命名投稿草稿'}
-      subTitle={`${submissionTypeLabels[detail.submission.type]} · ${statusLabels[detail.submission.status]}`}
+      title={<BoundedHeading value={detail.submission.title} fallback="未命名投稿草稿" />}
+      subTitle={(
+        <BoundedHeading
+          value={`${submissionTypeLabels[detail.submission.type]} · ${statusLabels[detail.submission.status]}`}
+        />
+      )}
       extra={[
         <Button
           icon={<ArrowLeftOutlined />}
@@ -351,7 +357,12 @@ export default function SubmissionEditorPage() {
             type="warning"
             showIcon
             title="审核未通过，可在这份投稿上继续修改"
-            description={detail.submission.reviewerMessage || '审核员未填写反馈，请联系管理员确认原因。'}
+            description={(
+              <BoundedText
+                value={detail.submission.reviewerMessage}
+                fallback="审核员未填写反馈，请联系管理员确认原因。"
+              />
+            )}
           />
         )}
         {(detail.submission.status === 'SUBMITTED'
@@ -538,9 +549,11 @@ export default function SubmissionEditorPage() {
                 <Space size={[6, 6]} wrap>
                   {detail.tags.length > 0
                     ? detail.tags.map((tag) => (
-                        <Tag color={tag.status === 'PENDING' ? 'gold' : undefined} key={tag.id}>
-                          {tag.name}{tag.status === 'PENDING' ? '（待审核）' : ''}
-                        </Tag>
+                        <BoundedTag
+                          color={tag.status === 'PENDING' ? 'gold' : undefined}
+                          key={tag.id}
+                          text={`${tag.name}${tag.status === 'PENDING' ? '（待审核）' : ''}`}
+                        />
                       ))
                     : <Typography.Text type="secondary">尚未添加标签</Typography.Text>}
                 </Space>
@@ -555,6 +568,7 @@ export default function SubmissionEditorPage() {
                 children: (
                   <>
                     <ProFormSelect
+                      fieldProps={{ maxTagTextLength: 40 }}
                       label="搜索提示"
                       name="searchHints"
                       mode="tags"

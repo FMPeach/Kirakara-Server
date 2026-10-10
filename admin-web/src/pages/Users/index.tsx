@@ -8,8 +8,13 @@ import {
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Space, Tag, Typography } from 'antd';
+import { Alert, App, Button, Space, Tag } from 'antd';
 import { useRef } from 'react';
+import {
+  BoundedHeading,
+  BoundedText,
+  BoundedTextStack,
+} from '@/components/BoundedText';
 import type { UserRole } from '@/features/auth/types';
 import {
   createUser,
@@ -112,7 +117,7 @@ function EditUserModal({ user, reload }: { user: UserView } & ReloadProps) {
 
   return (
     <ModalForm<UpdateUserInput>
-      title={`编辑 ${user.username}`}
+      title={<BoundedHeading value={`编辑 ${user.username}`} />}
       trigger={<Button type="link">编辑权限</Button>}
       initialValues={{
         displayName: user.displayName,
@@ -159,7 +164,7 @@ function ResetPasswordModal({ user, reload }: { user: UserView } & ReloadProps) 
 
   return (
     <ModalForm<{ password: string }>
-      title={`重置 ${user.username} 的密码`}
+      title={<BoundedHeading value={`重置 ${user.username} 的密码`} />}
       trigger={
         <Button icon={<KeyOutlined />} type="link">
           重置密码
@@ -206,10 +211,10 @@ export default function UsersPage() {
       dataIndex: 'username',
       width: 220,
       render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>{record.username}</Typography.Text>
-          <Typography.Text type="secondary">{record.displayName}</Typography.Text>
-        </Space>
+        <BoundedTextStack>
+          <BoundedText strong value={record.username} />
+          <BoundedText type="secondary" value={record.displayName} />
+        </BoundedTextStack>
       ),
     },
     {
@@ -225,6 +230,7 @@ export default function UsersPage() {
       title: '直接授予角色',
       dataIndex: 'roles',
       search: false,
+      width: 220,
       render: (_, record) => (
         <Space size={[4, 4]} wrap>
           {record.roles.map((role) => (
@@ -259,7 +265,9 @@ export default function UsersPage() {
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: 960 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listUsers({
             query: params.username,

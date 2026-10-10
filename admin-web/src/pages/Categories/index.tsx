@@ -12,6 +12,7 @@ import {
 } from '@ant-design/pro-components';
 import { App, Button, Descriptions } from 'antd';
 import { useRef } from 'react';
+import { BoundedHeading, BoundedText } from '@/components/BoundedText';
 import {
   createCategory,
   deleteCategory,
@@ -77,7 +78,7 @@ function CategoryModal({
   const { message } = App.useApp();
   return (
     <ModalForm<CategoryMutationInput>
-      title={category ? `编辑 ${category.name}` : '创建分类'}
+      title={<BoundedHeading value={category ? `编辑 ${category.name}` : '创建分类'} />}
       trigger={
         category ? (
           <Button type="link">编辑</Button>
@@ -120,7 +121,7 @@ function MergeCategoryModal({
   const { message, modal } = App.useApp();
   return (
     <ModalForm<{ targetId: string }>
-      title={`合并分类 ${source.name}`}
+      title={<BoundedHeading value={`合并分类 ${source.name}`} />}
       trigger={
         <Button danger icon={<MergeOutlined />} type="link">
           合并
@@ -137,7 +138,11 @@ function MergeCategoryModal({
           const preview = await previewCategoryMerge(source.id, targetId);
           const confirmed = await new Promise<boolean>((resolve) => {
             modal.confirm({
-              title: `确认将“${preview.source.name}”合并到“${preview.target.name}”？`,
+              title: (
+                <BoundedHeading
+                  value={`确认将“${preview.source.name}”合并到“${preview.target.name}”？`}
+                />
+              ),
               icon: <MergeOutlined />,
               width: 620,
               content: (
@@ -214,7 +219,7 @@ function DeleteCategoryButton({
     try {
       const preview = await previewCategoryDelete(category.id);
       modal.confirm({
-        title: `删除“${preview.category.name}”？`,
+        title: <BoundedHeading value={`删除“${preview.category.name}”？`} />,
         icon: <DeleteOutlined />,
         width: 520,
         content: (
@@ -268,7 +273,12 @@ export default function CategoriesPage() {
   const actionRef = useRef<ActionType | undefined>(undefined);
   const reload = () => void actionRef.current?.reload();
   const columns: ProColumns<CategoryView>[] = [
-    { title: '名称', dataIndex: 'name' },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      width: 240,
+      render: (_, category) => <BoundedText strong value={category.name} />,
+    },
     {
       title: '用途',
       dataIndex: 'type',
@@ -290,7 +300,13 @@ export default function CategoriesPage() {
         DISABLED: { text: '停用', status: 'Default' },
       },
     },
-    { title: '备注', dataIndex: 'note', search: false, ellipsis: true },
+    {
+      title: '备注',
+      dataIndex: 'note',
+      search: false,
+      width: 300,
+      render: (_, category) => <BoundedText value={category.note} />,
+    },
     {
       title: '操作',
       valueType: 'option',
@@ -309,7 +325,9 @@ export default function CategoriesPage() {
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: 1190 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listCategories({
             query: params.name,

@@ -6,7 +6,8 @@ import {
 } from '@ant-design/icons';
 import { PageContainer, ProCard, ProDescriptions } from '@ant-design/pro-components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Result, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, App, Button, Result, Space, Spin, Tag } from 'antd';
+import { BoundedText } from '@/components/BoundedText';
 import {
   publicationStatusQueryOptions,
   rebuildCatalog,
@@ -81,7 +82,9 @@ export default function PublicationStatusPage() {
                 : status.filesReady
                   ? '静态曲库已就绪'
                   : '尚未生成完整静态曲库'}
-          description={status.lastError ?? undefined}
+          description={status.lastError
+            ? <BoundedText value={status.lastError} />
+            : undefined}
         />
 
         <ProCard title="发布状态" variant="outlined">
@@ -115,18 +118,16 @@ export default function PublicationStatusPage() {
               },
               {
                 title: '公开路径',
-                render: () => <Typography.Text code>{status.publicBasePath}</Typography.Text>,
+                render: () => <BoundedText code value={status.publicBasePath} />,
               },
             ]}
           />
         </ProCard>
 
         <ProCard title="固定文件" variant="outlined">
-          <Space wrap>
+          <Space orientation="vertical" size={8} style={{ minWidth: 0, width: '100%' }}>
             {status.files.map((file) => (
-              <Typography.Text code key={file}>
-                {status.publicBasePath}{file}
-              </Typography.Text>
+              <BoundedText code key={file} value={`${status.publicBasePath}${file}`} />
             ))}
           </Space>
         </ProCard>

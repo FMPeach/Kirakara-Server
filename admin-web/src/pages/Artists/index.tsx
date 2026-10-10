@@ -12,8 +12,15 @@ import {
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { history, Link } from '@umijs/max';
-import { App, Button, Drawer, Space, Tag, Typography } from 'antd';
+import { App, Button, Drawer, Space, Tag } from 'antd';
 import { useRef, useState } from 'react';
+import {
+  BoundedHeading,
+  BoundedTag,
+  BoundedTagList,
+  BoundedText,
+  BoundedTextStack,
+} from '@/components/BoundedText';
 import { apiErrorMessage } from '@/features/api/errors';
 import {
   createArtist,
@@ -56,7 +63,7 @@ function ArtistFields({
         rules={[{ required: true }]}
       />
       <ProFormSelect
-        fieldProps={{ mode: 'multiple' }}
+        fieldProps={{ maxTagTextLength: 40, mode: 'multiple' }}
         label="歌手分组"
         name="categoryIds"
         options={categoryOptions}
@@ -139,7 +146,7 @@ function EditArtistModal({
   const { message } = App.useApp();
   return (
     <ModalForm<ArtistMutationInput>
-      title={`编辑 ${artist.name}`}
+      title={<BoundedHeading value={`编辑 ${artist.name}`} />}
       trigger={<Button type="link">编辑</Button>}
       request={async () => {
         const detail = await getArtist(artist.id);
@@ -188,18 +195,31 @@ function ArtistReferencesDrawer({
     {
       title: '歌曲',
       dataIndex: 'title',
+      width: 360,
       render: (_, song) => (
-        <Space direction="vertical" size={0}>
+        <BoundedTextStack>
           <Button
             loading={openingSongId === song.id}
-            style={{ height: 'auto', padding: 0 }}
+            style={{
+              display: 'block',
+              fontWeight: 600,
+              height: 'auto',
+              maxWidth: '100%',
+              overflow: 'hidden',
+              padding: 0,
+              textAlign: 'left',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              width: '100%',
+            }}
+            title={song.title}
             type="link"
             onClick={() => onOpenSong(song.id)}
           >
             {song.title}
           </Button>
-          <Typography.Text type="secondary">{song.artistLine || '—'}</Typography.Text>
-        </Space>
+          <BoundedText type="secondary" value={song.artistLine} />
+        </BoundedTextStack>
       ),
     },
     {
@@ -226,15 +246,17 @@ function ArtistReferencesDrawer({
       destroyOnHidden
       open={Boolean(artist)}
       onClose={onClose}
-      title={artist ? `${artist.name} · 绑定歌曲` : '绑定歌曲'}
+      title={<BoundedHeading value={artist ? `${artist.name} · 绑定歌曲` : '绑定歌曲'} />}
       width="min(820px, 92vw)"
     >
       {artist && (
         <ProTable<ArtistSongReferenceView>
           columns={columns}
           rowKey="id"
+          scroll={{ x: 730 }}
           search={false}
           options={false}
+          tableLayout="fixed"
           request={async (params) => {
             const response = await listArtistSongReferences(
               artist.id,
@@ -287,7 +309,7 @@ export default function ArtistsPage() {
       const preview = await getArtistDeletePreview(artist.id);
       if (!preview.deletable) {
         modal.confirm({
-          title: `暂时不能删除“${artist.name}”`,
+          title: <BoundedHeading value={`暂时不能删除“${artist.name}”`} />,
           content: `当前还有 ${preview.songCount} 首歌曲绑定了这个歌手，请先解除关联。`,
           okText: '查看详情',
           cancelText: '关闭',
@@ -296,7 +318,7 @@ export default function ArtistsPage() {
         return;
       }
       modal.confirm({
-        title: `删除“${artist.name}”？`,
+        title: <BoundedHeading value={`删除“${artist.name}”？`} />,
         content: '歌手没有歌曲引用。删除时会解除投稿历史中的结构化关联，但不会改写歌曲或投稿的外显歌手文本。',
         okText: '确认删除',
         okButtonProps: { danger: true },
@@ -317,15 +339,12 @@ export default function ArtistsPage() {
     {
       title: '标准名或别名',
       dataIndex: 'name',
+      width: 480,
       render: (_, artist) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>{artist.name}</Typography.Text>
-          {artist.note && (
-            <Typography.Text type="secondary" ellipsis>
-              {artist.note}
-            </Typography.Text>
-          )}
-        </Space>
+        <BoundedTextStack>
+          <BoundedText strong value={artist.name} />
+          {artist.note && <BoundedText type="secondary" value={artist.note} />}
+        </BoundedTextStack>
       ),
     },
     {
@@ -339,12 +358,13 @@ export default function ArtistsPage() {
       title: '分组',
       dataIndex: 'categoryIds',
       search: false,
+      width: 260,
       render: (_, artist) => (
-        <Space size={[4, 4]} wrap>
+        <BoundedTagList>
           {artist.categoryIds.map((id) => (
-            <Tag key={id}>{categoryLabels[id] ?? `#${id}`}</Tag>
+            <BoundedTag key={id} text={categoryLabels[id] ?? `#${id}`} />
           ))}
-        </Space>
+        </BoundedTagList>
       ),
     },
     {
@@ -402,7 +422,9 @@ export default function ArtistsPage() {
         actionRef={actionRef}
         columns={columns}
         rowKey="id"
+        scroll={{ x: 1160 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listArtists({
             query: params.name,

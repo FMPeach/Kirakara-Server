@@ -197,6 +197,7 @@ export default function SubmissionTagInput({
       labelRender={({ value: selectedValue }) => displayName(String(selectedValue))}
       loading={loading}
       maxCount={maxCount}
+      maxTagTextLength={40}
       mode="multiple"
       notFoundContent={loading ? '搜索中…' : null}
       open={Boolean(cleanTagInput(searchValue))}

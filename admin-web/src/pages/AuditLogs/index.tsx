@@ -3,7 +3,7 @@ import {
   type ProColumns,
   ProTable,
 } from '@ant-design/pro-components';
-import { Space, Typography } from 'antd';
+import { BoundedText, BoundedTextStack } from '@/components/BoundedText';
 import {
   listAuditLogs,
   type AuditLogView,
@@ -20,13 +20,15 @@ export default function AuditLogsPage() {
     {
       title: '摘要关键字',
       dataIndex: 'summary',
+      width: 420,
       render: (_, entry) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text>{entry.summary}</Typography.Text>
-          <Typography.Text type="secondary">
-            {entityLabels[entry.entityType] ?? entry.entityType} #{entry.entityId}
-          </Typography.Text>
-        </Space>
+        <BoundedTextStack>
+          <BoundedText value={entry.summary} />
+          <BoundedText
+            type="secondary"
+            value={`${entityLabels[entry.entityType] ?? entry.entityType} #${entry.entityId}`}
+          />
+        </BoundedTextStack>
       ),
     },
     {
@@ -49,7 +51,9 @@ export default function AuditLogsPage() {
       dataIndex: 'actorUsername',
       search: false,
       width: 160,
-      render: (_, entry) => entry.actorDisplayName ?? entry.actorUsername ?? '系统',
+      render: (_, entry) => (
+        <BoundedText value={entry.actorDisplayName ?? entry.actorUsername ?? '系统'} />
+      ),
     },
     {
       title: '时间',
@@ -65,7 +69,9 @@ export default function AuditLogsPage() {
       <ProTable<AuditLogView>
         columns={columns}
         rowKey="id"
+        scroll={{ x: 1060 }}
         search={{ labelWidth: 'auto' }}
+        tableLayout="fixed"
         request={async (params) => {
           const response = await listAuditLogs({
             query: params.summary,
