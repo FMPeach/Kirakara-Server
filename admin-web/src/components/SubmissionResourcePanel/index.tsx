@@ -20,12 +20,19 @@ import {
   Typography,
   Upload,
 } from 'antd';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   type AssetType,
   registerExternalResource,
   uploadSubmissionResource,
 } from '@/features/assets/api';
+import {
+  enqueueUpload,
+  finishUpload,
+  startNextUpload,
+  type UploadQueueItem,
+  updateUploadProgress,
+} from '@/features/assets/upload-queue';
 import { storageStatusQueryOptions } from '@/features/storage/api';
 import { getSong } from '@/features/songs/api';
 import type { SubmissionDetailView } from '@/features/submissions/api';
@@ -95,8 +102,11 @@ export default function SubmissionResourcePanel({
   });
   const storageReady = storageQuery.data?.ready === true;
   const canChangeResources = editable && detail.submission.type !== 'EDIT_METADATA';
-  const [uploading, setUploading] = useState<AssetType>();
-  const [progress, setProgress] = useState(0);
+  const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
+  const uploadSequence = useRef(0);
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const activeUpload = uploadQueue.find((item) => item.status === 'uploading');
   const resources = new Map(
     detail.files
       .filter((resource) => isAssetType(resource.type))
@@ -108,25 +118,62 @@ export default function SubmissionResourcePanel({
       .map((resource) => [resource.type as AssetType, resource]),
   );
 
-  const upload = async (type: AssetType, file: File) => {
-    setUploading(type);
-    setProgress(0);
-    try {
-      await uploadSubmissionResource(
-        submissionId,
-        type,
-        file,
-        setProgress,
-      );
-      await onChanged();
-      message.success(`${assetLabels[type]}已上传并登记`);
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : '资源上传失败');
-    } finally {
-      setUploading(undefined);
-      setProgress(0);
-    }
+  const queueUpload = (type: AssetType, file: File) => {
+    uploadSequence.current += 1;
+    setUploadQueue((current) => enqueueUpload(current, {
+      id: uploadSequence.current,
+      type,
+      file,
+    }));
   };
+
+  useEffect(() => {
+    if (activeUpload || uploadQueue.length === 0) {
+      return;
+    }
+    setUploadQueue((current) => startNextUpload(current));
+  }, [activeUpload, uploadQueue.length]);
+
+  useEffect(() => {
+    if (!activeUpload) {
+      return;
+    }
+    let active = true;
+    const task = activeUpload;
+    void (async () => {
+      try {
+        await uploadSubmissionResource(
+          submissionId,
+          task.type,
+          task.file,
+          (nextProgress) => {
+            if (active) {
+              setUploadQueue((current) => updateUploadProgress(
+                current,
+                task.id,
+                nextProgress,
+              ));
+            }
+          },
+        );
+        if (active) {
+          await onChangedRef.current();
+          message.success(`${assetLabels[task.type]}已上传并登记`);
+        }
+      } catch (error) {
+        if (active) {
+          message.error(error instanceof Error ? error.message : '资源上传失败');
+        }
+      } finally {
+        if (active) {
+          setUploadQueue((current) => finishUpload(current, task.id));
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeUpload?.id, message, submissionId]);
 
   return (
     <ProCard
@@ -149,17 +196,26 @@ export default function SubmissionResourcePanel({
           {assetTypes.map((type) => {
             const resource = resources.get(type);
             const current = currentResources.get(type);
-            const busy = uploading === type;
-            const fileName = resource?.originalFilename
+            const task = uploadQueue.find((item) => item.type === type);
+            const busy = task?.status === 'uploading';
+            const queuedPosition = task?.status === 'queued'
+              ? uploadQueue.filter((item) => item.status === 'queued')
+                .findIndex((item) => item.id === task.id) + 1
+              : 0;
+            const fileName = task?.file.name ?? resource?.originalFilename
               ?? (current ? `线上版本 v${current.version}` : '尚未选择文件');
-            const detailText = resource
+            const detailText = busy
+              ? `正在上传 · ${formatSize(task.file.size)}`
+              : task
+                ? `等待上传 · 队列第 ${queuedPosition} 个`
+                : resource
               ? `${resource.provider} · ${formatSize(resource.size)} · ${resource.uri}`
               : current
                 ? `沿用现有资源 · ${formatSize(current.size)}`
                 : canChangeResources ? '点击这里选择文件' : '未登记';
             const slot = (
               <div className={`${styles.slot} ${canChangeResources ? styles.editableSlot : ''}`}>
-                {resource || current
+                {task || resource || current
                   ? <CheckCircleOutlined className={styles.slotIcon} />
                   : <CloudUploadOutlined className={styles.slotIcon} />}
                 <div className={styles.slotText}>
@@ -170,7 +226,11 @@ export default function SubmissionResourcePanel({
                     {detailText}
                   </Typography.Text>
                 </div>
-                {resource ? (
+                {busy ? (
+                  <Tag color="processing">上传中</Tag>
+                ) : task ? (
+                  <Tag color="blue">等待中</Tag>
+                ) : resource ? (
                   <Tag color={resource.state === 'READY' ? 'success' : 'processing'}>
                     {resource.state === 'READY' ? '已上传' : resource.state}
                   </Tag>
@@ -191,11 +251,12 @@ export default function SubmissionResourcePanel({
                     <Upload
                       accept={acceptTypes[type]}
                       className={styles.upload}
-                      disabled={Boolean(uploading) || !storageReady}
+                      disabled={!storageReady}
                       maxCount={1}
+                      multiple={false}
                       showUploadList={false}
                       beforeUpload={(file) => {
-                        void upload(type, file);
+                        queueUpload(type, file);
                         return Upload.LIST_IGNORE;
                       }}
                     >
@@ -203,7 +264,11 @@ export default function SubmissionResourcePanel({
                     </Upload>
                   ) : slot}
                   {busy && (
-                    <Progress className={styles.progress} percent={progress} size="small" />
+                    <Progress
+                      className={styles.progress}
+                      percent={task.progress}
+                      size="small"
+                    />
                   )}
                 </div>
               </div>
