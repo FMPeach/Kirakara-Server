@@ -29,10 +29,12 @@ import {
 import {
   enqueueUpload,
   finishUpload,
+  markUploadStarted,
   startNextUpload,
   type UploadQueueItem,
   updateUploadProgress,
 } from '@/features/assets/upload-queue';
+import { prepareSubmissionMedia } from '@/features/assets/media-preparation';
 import { storageStatusQueryOptions } from '@/features/storage/api';
 import { getSong } from '@/features/songs/api';
 import type { SubmissionDetailView } from '@/features/submissions/api';
@@ -106,7 +108,7 @@ export default function SubmissionResourcePanel({
   const uploadSequence = useRef(0);
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
-  const activeUpload = uploadQueue.find((item) => item.status === 'uploading');
+  const activeUpload = uploadQueue.find((item) => item.status !== 'queued');
   const resources = new Map(
     detail.files
       .filter((resource) => isAssetType(resource.type))
@@ -142,10 +144,31 @@ export default function SubmissionResourcePanel({
     const task = activeUpload;
     void (async () => {
       try {
+        const preparedFile = await prepareSubmissionMedia(
+          task.type,
+          task.file,
+          (nextProgress) => {
+            if (active) {
+              setUploadQueue((current) => updateUploadProgress(
+                current,
+                task.id,
+                nextProgress,
+              ));
+            }
+          },
+        );
+        if (!active) {
+          return;
+        }
+        setUploadQueue((current) => markUploadStarted(
+          current,
+          task.id,
+          preparedFile,
+        ));
         await uploadSubmissionResource(
           submissionId,
           task.type,
-          task.file,
+          preparedFile,
           (nextProgress) => {
             if (active) {
               setUploadQueue((current) => updateUploadProgress(
@@ -198,13 +221,16 @@ export default function SubmissionResourcePanel({
             const current = currentResources.get(type);
             const task = uploadQueue.find((item) => item.type === type);
             const busy = task?.status === 'uploading';
+            const preparing = task?.status === 'preparing';
             const queuedPosition = task?.status === 'queued'
               ? uploadQueue.filter((item) => item.status === 'queued')
                 .findIndex((item) => item.id === task.id) + 1
               : 0;
             const fileName = task?.file.name ?? resource?.originalFilename
               ?? (current ? `线上版本 v${current.version}` : '尚未选择文件');
-            const detailText = busy
+            const detailText = preparing
+              ? `正在优化文件 · ${formatSize(task.file.size)}`
+              : busy
               ? `正在上传 · ${formatSize(task.file.size)}`
               : task
                 ? `等待上传 · 队列第 ${queuedPosition} 个`
@@ -226,7 +252,9 @@ export default function SubmissionResourcePanel({
                     {detailText}
                   </Typography.Text>
                 </div>
-                {busy ? (
+                {preparing ? (
+                  <Tag color="processing">处理中</Tag>
+                ) : busy ? (
                   <Tag color="processing">上传中</Tag>
                 ) : task ? (
                   <Tag color="blue">等待中</Tag>
@@ -263,7 +291,7 @@ export default function SubmissionResourcePanel({
                       {slot}
                     </Upload>
                   ) : slot}
-                  {busy && (
+                  {(preparing || busy) && (
                     <Progress
                       className={styles.progress}
                       percent={task.progress}

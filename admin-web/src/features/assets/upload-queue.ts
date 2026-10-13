@@ -1,6 +1,6 @@
 import type { AssetType } from './api';
 
-export type UploadQueueStatus = 'queued' | 'uploading';
+export type UploadQueueStatus = 'queued' | 'preparing' | 'uploading';
 
 export interface UploadQueueItem {
   id: number;
@@ -29,7 +29,7 @@ export function enqueueUpload(
 }
 
 export function startNextUpload(queue: UploadQueueItem[]): UploadQueueItem[] {
-  if (queue.some((item) => item.status === 'uploading')) {
+  if (queue.some((item) => item.status !== 'queued')) {
     return queue;
   }
   const nextIndex = queue.findIndex((item) => item.status === 'queued');
@@ -37,7 +37,17 @@ export function startNextUpload(queue: UploadQueueItem[]): UploadQueueItem[] {
     return queue;
   }
   return queue.map((item, index) => index === nextIndex
-    ? { ...item, status: 'uploading' as const }
+    ? { ...item, status: 'preparing' as const }
+    : item);
+}
+
+export function markUploadStarted(
+  queue: UploadQueueItem[],
+  id: number,
+  file: File,
+): UploadQueueItem[] {
+  return queue.map((item) => item.id === id
+    ? { ...item, file, status: 'uploading' as const, progress: 0 }
     : item);
 }
 

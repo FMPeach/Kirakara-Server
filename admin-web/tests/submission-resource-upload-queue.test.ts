@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   enqueueUpload,
   finishUpload,
+  markUploadStarted,
   startNextUpload,
   updateUploadProgress,
 } from '../src/features/assets/upload-queue';
@@ -19,12 +20,14 @@ describe('submission resource upload queue', () => {
 
     const first = startNextUpload(queued);
     expect(first.map((item) => [item.type, item.status])).toEqual([
-      ['video', 'uploading'],
+      ['video', 'preparing'],
       ['inst', 'queued'],
     ]);
-    const second = startNextUpload(finishUpload(first, 1));
+    const uploading = markUploadStarted(first, 1, first[0].file);
+    expect(uploading[0].status).toBe('uploading');
+    const second = startNextUpload(finishUpload(uploading, 1));
     expect(second.map((item) => [item.type, item.status])).toEqual([
-      ['inst', 'uploading'],
+      ['inst', 'preparing'],
     ]);
   });
 
@@ -63,7 +66,7 @@ describe('submission resource upload queue', () => {
     );
 
     expect(replacedSuccessor.map((item) => [item.id, item.status, item.file.name])).toEqual([
-      [1, 'uploading', 'uploading.mp4'],
+      [1, 'preparing', 'uploading.mp4'],
       [3, 'queued', 'latest.mp4'],
     ]);
   });
