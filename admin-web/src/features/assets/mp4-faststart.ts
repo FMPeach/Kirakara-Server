@@ -1,3 +1,5 @@
+import { flattenFragmentedMp4 } from './fmp4-flatten';
+
 const UINT32_MAX = 0xffff_ffff;
 const MAX_MOOV_SIZE = 256 * 1024 * 1024;
 
@@ -212,7 +214,7 @@ export async function prepareMp4FastStart(
 
   const boxes = await topLevelBoxes(file, onProgress);
   if (boxes.some((box) => box.type === 'moof')) {
-    throw new Error('不接受 fMP4：请上传普通非分片 MP4');
+    return flattenFragmentedMp4(file, onProgress);
   }
   const ftyp = boxes.find((box) => box.type === 'ftyp');
   const moovs = boxes.filter((box) => box.type === 'moov');
@@ -233,7 +235,7 @@ export async function prepareMp4FastStart(
   const moovBytes = new Uint8Array(await file.slice(moov.start, moov.end).arrayBuffer());
   const result = patchMoovOffsets(moovBytes, ftyp.end, moov);
   if (result.fragmented) {
-    throw new Error('不接受 fMP4：请上传普通非分片 MP4');
+    throw new Error('MP4 包含分片初始化信息但没有媒体片段，无法展平');
   }
   if (moov.start < firstMdat.start) {
     onProgress?.(100);

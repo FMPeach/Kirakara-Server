@@ -92,14 +92,14 @@ describe('MP4 faststart preparation', () => {
     expect(await prepareMp4FastStart(input)).toBe(input);
   });
 
-  it('rejects fragmented MP4 instead of emitting fMP4', async () => {
+  it('rejects an incomplete fragmented initializer without media fragments', async () => {
     const ftyp = box('ftyp', ascii('isom'), uint32(0), ascii('isom'));
     const moov = moovWithOffset(ftyp.byteLength + 8, true);
     const input = new File([ftyp, moov, box('mdat', new Uint8Array([1]))], 'fragmented.mp4', {
       type: 'video/mp4',
     });
 
-    await expect(prepareMp4FastStart(input)).rejects.toThrow('不接受 fMP4');
+    await expect(prepareMp4FastStart(input)).rejects.toThrow('没有媒体片段');
   });
 
   it('leaves non-MP4 video formats untouched', async () => {
