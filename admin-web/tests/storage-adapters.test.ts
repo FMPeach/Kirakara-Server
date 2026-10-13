@@ -199,6 +199,39 @@ describe('storage feature adapters', () => {
     expect(resource.sha256).toBe('a'.repeat(64));
   });
 
+  it('sends the selected filename separately from the prepared upload filename', async () => {
+    vi.mocked(prepareUpload).mockResolvedValue({
+      uploadId: '00000000-0000-0000-0000-000000000007',
+      assetType: 'vocal',
+      provider: 'local',
+      method: 'PUT',
+      uploadUrl: '/api/manage/uploads/local/source-name-test',
+      headers: { 'Content-Type': 'audio/mp4' },
+    });
+    vi.mocked(confirmUpload).mockResolvedValue({
+      id: '18',
+      type: 'vocal',
+      provider: 'local',
+      uri: '/media/submissions/1/vocal/prepared.m4a',
+      originalFilename: 'selected.aac',
+      mimeType: 'audio/mp4',
+      size: 8,
+      state: 'READY',
+    });
+    const prepared = new File(['prepared'], 'prepared.m4a', { type: 'audio/mp4' });
+
+    await uploadSubmissionResource('1', 'vocal', prepared, undefined, 'selected.aac');
+
+    expect(prepareUpload).toHaveBeenCalledWith({
+      submissionId: '1',
+      assetType: 'vocal',
+      originalFilename: 'selected.aac',
+      uploadFilename: 'prepared.m4a',
+      mimeType: 'audio/mp4',
+      size: prepared.size,
+    });
+  });
+
   it('splits local resources into server-sized chunks before confirming', async () => {
     vi.mocked(prepareUpload).mockResolvedValue({
       uploadId: '00000000-0000-0000-0000-000000000004',

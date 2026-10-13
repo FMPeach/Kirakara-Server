@@ -205,6 +205,26 @@ class StorageUploadIT {
     }
 
     @Test
+    void keepsTheSelectedSourceFilenameWhileUsingThePreparedContainerExtension() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie csrf = csrf(submitter.sessionCookie());
+        String submissionId = createDraft(submitter.sessionCookie(), csrf);
+        JsonNode uploaded = uploadLocal(
+                submissionId,
+                AssetType.vocal,
+                "original-vocal.aac",
+                "prepared-vocal.m4a",
+                "audio/mp4",
+                "remuxed-audio".getBytes(StandardCharsets.UTF_8),
+                submitter,
+                csrf);
+
+        assertThat(uploaded.get("originalFilename").asString())
+                .isEqualTo("original-vocal.aac");
+        assertThat(uploaded.get("uri").asString()).endsWith(".m4a");
+    }
+
+    @Test
     void resumesLocalUploadChunksAndReportsAuthoritativeOffset() throws Exception {
         LoginSession submitter = login("submitter");
         Cookie csrf = csrf(submitter.sessionCookie());
@@ -624,8 +644,33 @@ class StorageUploadIT {
             byte[] body,
             LoginSession login,
             Cookie csrf) throws Exception {
+        return uploadLocal(
+                submissionId,
+                type,
+                filename,
+                filename,
+                mimeType,
+                body,
+                login,
+                csrf);
+    }
+
+    private JsonNode uploadLocal(
+            String submissionId,
+            AssetType type,
+            String originalFilename,
+            String uploadFilename,
+            String mimeType,
+            byte[] body,
+            LoginSession login,
+            Cookie csrf) throws Exception {
         PrepareUploadRequest prepare = new PrepareUploadRequest(
-                submissionId, type, filename, mimeType, (long) body.length);
+                submissionId,
+                type,
+                originalFilename,
+                uploadFilename,
+                mimeType,
+                (long) body.length);
         JsonNode prepared = objectMapper.readTree(postJson(
                 "/api/manage/uploads/prepare",
                 prepare,

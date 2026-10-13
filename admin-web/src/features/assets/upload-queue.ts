@@ -6,6 +6,7 @@ export interface UploadQueueItem {
   id: number;
   type: AssetType;
   file: File;
+  sourceFilename: string;
   status: UploadQueueStatus;
   progress: number;
 }
@@ -19,6 +20,7 @@ export function enqueueUpload(
   );
   const next = {
     ...item,
+    sourceFilename: item.file.name,
     status: 'queued' as const,
     progress: 0,
   };

@@ -178,6 +178,7 @@ export default function SubmissionResourcePanel({
               ));
             }
           },
+          task.sourceFilename,
         );
         if (active) {
           await onChangedRef.current();
@@ -226,7 +227,7 @@ export default function SubmissionResourcePanel({
               ? uploadQueue.filter((item) => item.status === 'queued')
                 .findIndex((item) => item.id === task.id) + 1
               : 0;
-            const fileName = task?.file.name ?? resource?.originalFilename
+            const fileName = task?.sourceFilename ?? resource?.originalFilename
               ?? (current ? `线上版本 v${current.version}` : '尚未选择文件');
             const detailText = preparing
               ? `正在优化文件 · ${formatSize(task.file.size)}`

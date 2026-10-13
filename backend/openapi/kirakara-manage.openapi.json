@@ -3329,6 +3329,11 @@
             "maxLength": 255,
             "minLength": 0
           },
+          "uploadFilename": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
           "mimeType": {
             "type": "string",
             "maxLength": 255,

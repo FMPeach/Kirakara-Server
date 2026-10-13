@@ -31,6 +31,21 @@ describe('submission resource upload queue', () => {
     ]);
   });
 
+  it('keeps the selected source filename after media preparation changes the container', () => {
+    const queued = startNextUpload(enqueueUpload(
+      [],
+      { id: 1, type: 'vocal', file: file('original.aac') },
+    ));
+    const uploading = markUploadStarted(
+      queued,
+      1,
+      new File(['prepared'], 'original.m4a', { type: 'audio/mp4' }),
+    );
+
+    expect(uploading[0].file.name).toBe('original.m4a');
+    expect(uploading[0].sourceFilename).toBe('original.aac');
+  });
+
   it('replaces a waiting file of the same resource type without moving its slot', () => {
     const firstVideo = enqueueUpload(
       [],

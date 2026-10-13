@@ -303,6 +303,7 @@ export async function uploadSubmissionResource(
   assetType: AssetType,
   file: File,
   onProgress?: (percent: number) => void,
+  sourceFilename = file.name,
 ): Promise<SubmissionResourceView> {
   await ensureCsrfCookie();
   let prepared: API.PreparedUploadResponse;
@@ -310,7 +311,8 @@ export async function uploadSubmissionResource(
     prepared = await prepareUploadRequest({
       submissionId,
       assetType,
-      originalFilename: file.name,
+      originalFilename: sourceFilename,
+      uploadFilename: file.name,
       mimeType: file.type || 'application/octet-stream',
       size: file.size,
     });

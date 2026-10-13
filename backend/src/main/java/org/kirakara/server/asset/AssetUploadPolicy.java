@@ -66,7 +66,7 @@ public class AssetUploadPolicy {
         return base;
     }
 
-    private void validateFilename(String filename) {
+    void validateFilename(String filename) {
         if (filename == null || filename.isBlank() || filename.length() > 255) {
             throw invalid("原始文件名长度必须在 1 到 255 个字符之间");
         }

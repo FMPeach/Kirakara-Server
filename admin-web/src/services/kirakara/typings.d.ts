@@ -490,6 +490,7 @@ declare namespace API {
     submissionId: string;
     assetType: "video" | "vocal" | "inst" | "cover" | "krl";
     originalFilename: string;
+    uploadFilename?: string;
     mimeType: string;
     size: number;
   };

@@ -70,8 +70,12 @@ public class UploadService {
         long submissionId = PublicId.parse(request.submissionId());
         UploadSubmissionAccess access = requireEditableSubmission(submissionId, actor);
         String mimeType = uploadPolicy.normalizeMimeType(request.mimeType());
+        String uploadFilename = request.uploadFilename() == null
+                ? request.originalFilename()
+                : request.uploadFilename();
+        uploadPolicy.validateFilename(request.originalFilename());
         uploadPolicy.validate(
-                request.assetType(), request.originalFilename(), mimeType, request.size());
+                request.assetType(), uploadFilename, mimeType, request.size());
         StorageSettings settings = storageSettingsService.requireActiveReady();
         Duration ttl = validatedTtl();
         Instant expiresAt = Instant.now().plus(ttl);
@@ -80,7 +84,7 @@ public class UploadService {
                 ? settings.s3KeyPrefix()
                 : "";
         String objectKey = objectKeyFactory.create(
-                prefix, submissionId, request.assetType(), request.originalFilename());
+                prefix, submissionId, request.assetType(), uploadFilename);
 
         String provider;
         String publicUri;
