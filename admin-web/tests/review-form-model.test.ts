@@ -44,4 +44,19 @@ describe('review form model', () => {
     expect(result.searchHints).toEqual(['kira']);
     expect(resolveTag).toHaveBeenCalledWith('tag:8');
   });
+
+  it('defaults newly added review artist relations to vocal', async () => {
+    const result = await buildReviewUpdate(
+      { title: 'Song', artistLine: 'Artist' },
+      [{ artistId: '13', display: false }],
+      vi.fn(),
+    );
+
+    expect(result.artists).toEqual([{
+      artistId: '13',
+      role: 'vocal',
+      display: false,
+      matchSource: 'REVIEWER',
+    }]);
+  });
 });

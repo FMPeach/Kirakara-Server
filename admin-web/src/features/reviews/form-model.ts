@@ -3,17 +3,17 @@ import type {
   SubmissionDetailView,
   SubmissionTagInput,
 } from '@/features/submissions/api';
-import { tagValue } from '@/features/submissions/form-model';
+import {
+  tagValue,
+  type SubmissionArtistFormRow,
+} from '@/features/submissions/form-model';
 import type { SubmissionReviewUpdateInput } from './api';
 
 export const MAX_REVIEW_TAGS = 10;
 
-export interface ReviewArtistRow {
-  key: string;
-  artistId?: string;
+export interface ReviewArtistRow extends SubmissionArtistFormRow {
+  key?: string;
   artistName?: string;
-  role?: string;
-  display?: boolean;
 }
 
 export interface ReviewFormValues {
@@ -75,12 +75,7 @@ export async function buildReviewUpdate(
   const tags = [...new Map(
     resolvedTags.map((tag) => [tag.tagId, tag]),
   ).values()];
-  const cleanArtists = artists.filter(
-    (artist) => artist.artistId && artist.role?.trim(),
-  );
-  if (cleanArtists.length !== artists.length) {
-    throw new Error('请补全或删除未完成的歌手关联行');
-  }
+  const cleanArtists = artists.filter((artist) => artist.artistId);
   return {
     title: values.title ?? '',
     // artistLine is a verbatim display string and never derives from artist rows.
@@ -90,7 +85,7 @@ export async function buildReviewUpdate(
     reviewerMessage: values.reviewerMessage?.trim() || undefined,
     artists: cleanArtists.map((artist) => ({
       artistId: artist.artistId as string,
-      role: artist.role?.trim() as string,
+      role: artist.role?.trim() || 'vocal',
       display: artist.display ?? true,
       matchSource: 'REVIEWER',
     })),

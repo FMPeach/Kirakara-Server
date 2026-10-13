@@ -64,4 +64,21 @@ describe('submission form model', () => {
     )).rejects.toThrow('最多选择 10 个标签');
     expect(resolveTag).not.toHaveBeenCalled();
   });
+
+  it('defaults newly added artist relations to vocal', async () => {
+    const draft = await buildSubmissionDraft(
+      {
+        artists: [{ artistId: '4', display: true }],
+      },
+      vi.fn(),
+    );
+
+    expect(draft.artists).toEqual([{
+      artistId: '4',
+      role: 'vocal',
+      display: true,
+      matchSource: 'USER',
+      matchScore: undefined,
+    }]);
+  });
 });

@@ -81,10 +81,3 @@
 .settings {
   width: 250px;
 }
-
-.settingLabel {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--ant-color-text-secondary);
-  font-size: 12px;
-}

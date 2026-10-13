@@ -6,12 +6,11 @@ import {
   SaveOutlined,
 } from '@ant-design/icons';
 import {
-  EditableProTable,
   PageContainer,
   ProCard,
-  type ProColumns,
   ProDescriptions,
   ProForm,
+  ProFormDependency,
   type ProFormInstance,
   ProFormSelect,
   ProFormText,
@@ -20,14 +19,13 @@ import {
 } from '@ant-design/pro-components';
 import { history, useModel, useParams } from '@umijs/max';
 import { Alert, App, Button, Form, Result, Space, Spin, Tag, Typography } from 'antd';
-import type { Key } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BoundedHeading,
   BoundedTag,
   BoundedText,
 } from '@/components/BoundedText';
-import { listArtists, suggestArtists } from '@/features/artists/api';
+import ArtistRelationTags from '@/components/ArtistRelationTags';
 import { listCategories } from '@/features/categories/api';
 import {
   approveSubmission,
@@ -66,18 +64,6 @@ const statusLabels = {
   PUBLISHED: '已发布',
   DRAFT: '草稿',
 };
-
-const commonRoles = [
-  'vocal',
-  'character_vocal',
-  'voice_actor',
-  'vocal_synth',
-  'creator',
-  'arranger',
-  'composer',
-  'lyricist',
-  'circle',
-];
 
 function formatValues(values: string[]): string {
   return values.length > 0 ? values.join('、') : '—';
@@ -230,23 +216,15 @@ export default function ReviewEditorPage() {
   const { initialState } = useModel('@@initialState');
   const { message, modal } = App.useApp();
   const formRef = useRef<ProFormInstance<ReviewFormValues> | undefined>(undefined);
-  const rowSequence = useRef(0);
-  const artistNames = useRef(new Map<string, string>());
   const tagChoices = useRef(new Map<string, SubmissionTagChoice>());
   const [detail, setDetail] = useState<SubmissionReviewDetailView>();
   const [artists, setArtists] = useState<ReviewArtistRow[]>([]);
-  const [artistEditableKeys, setArtistEditableKeys] = useState<Key[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(false);
 
   const applyDetail = useCallback((next: SubmissionReviewDetailView) => {
     const values = reviewValuesFromDetail(next.submission);
-    values.artists.forEach((artist) => {
-      if (artist.artistId && artist.artistName) {
-        artistNames.current.set(artist.artistId, artist.artistName);
-      }
-    });
     next.submission.tags
       .filter((tag) => tag.resolution !== 'REJECTED')
       .forEach((tag) => {
@@ -259,7 +237,6 @@ export default function ReviewEditorPage() {
       });
     setDetail(next);
     setArtists(values.artists);
-    setArtistEditableKeys(values.artists.map((artist) => artist.key));
     formRef.current?.setFieldsValue(values.form);
   }, []);
 
@@ -303,77 +280,12 @@ export default function ReviewEditorPage() {
   const assignedToMe = summary?.status === 'REVIEWING'
     && summary.reviewerId === initialState?.currentUser?.id;
   const editable = Boolean(assignedToMe);
-
-  const primaryArtistOptions = useMemo(
-    () => artists
-      .filter((artist) => artist.artistId)
-      .map((artist) => ({
-        label: artist.artistName
-          ?? artistNames.current.get(artist.artistId as string)
-          ?? `#${artist.artistId}`,
-        value: artist.artistId as string,
-      })),
-    [artists],
-  );
-
-  const artistColumns: ProColumns<ReviewArtistRow>[] = [
-    {
-      title: '歌手',
-      dataIndex: 'artistId',
-      width: 320,
-      valueType: 'select',
-      request: async ({ keyWords }) => {
-        const options = keyWords?.trim()
-          ? await suggestArtists(keyWords, 20)
-          : (await listArtists({ status: 'ACTIVE', page: 1, pageSize: 100 })).items;
-        options.forEach((artist) => artistNames.current.set(artist.id, artist.name));
-        return options.map((artist) => ({
-          label: `${artist.name} · ${artist.type}`,
-          value: artist.id,
-        }));
-      },
-      fieldProps: { showSearch: true },
-      formItemProps: { rules: [{ required: true, message: '请选择歌手' }] },
-    },
-    {
-      title: '角色',
-      dataIndex: 'role',
-      width: 220,
-      valueType: 'select',
-      fieldProps: {
-        showSearch: true,
-        options: commonRoles.map((role) => ({ label: role, value: role })),
-      },
-      formItemProps: { rules: [{ required: true, message: '请选择或输入角色' }] },
-    },
-    { title: '公开显示', dataIndex: 'display', valueType: 'switch', width: 110 },
-    {
-      title: '来源',
-      dataIndex: 'source',
-      editable: false,
-      width: 120,
-      render: () => <Tag color="purple">审核员修正</Tag>,
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      editable: false,
-      width: 90,
-      render: (_, row) => editable
-        ? [
-            <Button
-              danger
-              key="delete"
-              type="link"
-              onClick={() => setArtists((current) =>
-                current.filter((artist) => artist.key !== row.key))}
-            >
-              删除
-            </Button>,
-          ]
-        : [],
-    },
-  ];
+  const initialArtistOptions = (detail?.submission.artists ?? []).map((artist) => ({
+    label: artist.status === 'PENDING' ? `${artist.name}（待审核）` : artist.name,
+    name: artist.name,
+    status: artist.status,
+    value: artist.id,
+  }));
 
   const run = async (action: () => Promise<void>) => {
     setWorking(true);
@@ -594,41 +506,22 @@ export default function ReviewEditorPage() {
             title="关联歌手"
             variant="outlined"
           >
-            <EditableProTable<ReviewArtistRow>
-              rowKey="key"
-              columns={artistColumns}
-              value={artists}
-              onChange={(next) => setArtists([...next])}
-              controlled
-              recordCreatorProps={editable
-                ? {
-                    position: 'bottom',
-                    creatorButtonText: '添加歌手关联',
-                    record: () => ({
-                      key: `artist:new:${++rowSequence.current}`,
-                      role: 'vocal',
-                      display: true,
-                    }),
-                  }
-                : false}
-              editable={{
-                type: 'multiple',
-                editableKeys: editable ? artistEditableKeys : [],
-                onChange: setArtistEditableKeys,
-                actionRender: () => [],
-              }}
-              pagination={false}
-              scroll={{ x: 860 }}
-              search={false}
-              options={false}
-              tableLayout="fixed"
-            />
-            <ProFormSelect
-              label="主歌手"
-              name="primaryArtistId"
-              allowClear
-              options={primaryArtistOptions}
-            />
+            <ProFormText name="primaryArtistId" hidden />
+            <ProFormDependency name={['primaryArtistId']}>
+              {({ primaryArtistId }) => (
+                <Form.Item label="歌手关联">
+                  <ArtistRelationTags
+                    initialOptions={initialArtistOptions}
+                    primaryArtistId={primaryArtistId}
+                    readonly={!editable}
+                    value={artists}
+                    onChange={(next) => setArtists(next)}
+                    onPrimaryArtistChange={(artistId) =>
+                      formRef.current?.setFieldValue('primaryArtistId', artistId)}
+                  />
+                </Form.Item>
+              )}
+            </ProFormDependency>
           </ProCard>
 
           <ProCard title="分类、标签与检索提示" variant="outlined">

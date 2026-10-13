@@ -6,7 +6,6 @@ import {
   Modal,
   Popover,
   Radio,
-  Select,
   Space,
   Switch,
   Tag,
@@ -17,24 +16,6 @@ import { BoundedHeading, BoundedText } from '@/components/BoundedText';
 import { createPendingArtist, suggestArtists } from '@/features/artists/api';
 import type { SubmissionArtistFormRow } from '@/features/submissions/form-model';
 import styles from './index.module.css';
-
-const roleOptions = [
-  'vocal',
-  'character_vocal',
-  'voice_actor',
-  'vocal_synth',
-  'creator',
-  'arranger',
-  'composer',
-  'lyricist',
-  'circle',
-].map((role) => ({ label: role, value: role }));
-
-const sourceLabels = {
-  AUTO: '自动建议',
-  USER: '投稿者修正',
-  REVIEWER: '审核员修正',
-};
 
 interface ArtistOption {
   label: string;
@@ -251,16 +232,6 @@ export default function ArtistRelationTags({
               title={<BoundedText strong value={name} />}
               content={(
                 <Space className={styles.settings} orientation="vertical" size={12}>
-                  <div>
-                    <Typography.Text className={styles.settingLabel}>关联角色</Typography.Text>
-                    <Select
-                      options={roleOptions}
-                      showSearch
-                      style={{ width: '100%' }}
-                      value={relation.role}
-                      onChange={(role) => updateRelation(index, { role })}
-                    />
-                  </div>
                   <Space style={{ justifyContent: 'space-between', width: '100%' }}>
                     <Typography.Text>在歌曲页公开显示</Typography.Text>
                     <Switch
@@ -276,9 +247,6 @@ export default function ArtistRelationTags({
                   >
                     {isPrimary ? '当前主歌手' : '设为主歌手'}
                   </Button>
-                  <Typography.Text type="secondary">
-                    来源：{sourceLabels[relation.matchSource ?? 'USER']}
-                  </Typography.Text>
                 </Space>
               )}
             >

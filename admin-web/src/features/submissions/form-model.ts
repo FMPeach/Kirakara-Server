@@ -67,10 +67,10 @@ export async function buildSubmissionDraft(
     coverColor: values.coverColor?.replace(/^#/, '') || undefined,
     submitterMessage: values.submitterMessage?.trim() || undefined,
     artists: (values.artists ?? [])
-      .filter((artist) => artist.artistId && artist.role?.trim())
+      .filter((artist) => artist.artistId)
       .map((artist) => ({
         artistId: artist.artistId as string,
-        role: artist.role?.trim() as string,
+        role: artist.role?.trim() || 'vocal',
         display: artist.display ?? true,
         matchSource: artist.matchSource ?? 'USER',
         matchScore: artist.matchScore,
