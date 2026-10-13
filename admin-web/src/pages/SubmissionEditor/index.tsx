@@ -197,6 +197,13 @@ export default function SubmissionEditorPage() {
     formRef.current?.setFieldsValue(valuesFromDetail(next));
   }, []);
 
+  const refreshResources = useCallback(async () => {
+    if (!id) {
+      return;
+    }
+    setDetail(await getSubmission(id));
+  }, [id]);
+
   useEffect(() => {
     if (!id) {
       setFailed(true);
@@ -433,9 +440,7 @@ export default function SubmissionEditorPage() {
             submissionId={id}
             detail={detail}
             editable={editable}
-            onChanged={async () => {
-              applyDetail(await getSubmission(id));
-            }}
+            onChanged={refreshResources}
           />
 
           <ProCard

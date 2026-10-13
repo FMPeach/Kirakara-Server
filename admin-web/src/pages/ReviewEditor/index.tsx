@@ -263,6 +263,13 @@ export default function ReviewEditorPage() {
     formRef.current?.setFieldsValue(values.form);
   }, []);
 
+  const refreshResources = useCallback(async () => {
+    if (!id) {
+      return;
+    }
+    setDetail(await getSubmissionReview(id));
+  }, [id]);
+
   useEffect(() => {
     if (!id) {
       setFailed(true);
@@ -704,7 +711,7 @@ export default function ReviewEditorPage() {
             submissionId={id}
             detail={detail.submission}
             editable={editable}
-            onChanged={async () => applyDetail(await getSubmissionReview(id))}
+            onChanged={refreshResources}
           />
         )}
 
