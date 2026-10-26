@@ -60,7 +60,7 @@ public class SongRepository {
                 LEFT JOIN song_deletion_requests deletion
                   ON deletion.song_id = s.id AND deletion.state <> 'CANCELLED'
                 """ + where + """
-                ORDER BY s.id
+                ORDER BY s.id DESC
                 LIMIT :limit OFFSET :offset
                 """);
         if (searching) {

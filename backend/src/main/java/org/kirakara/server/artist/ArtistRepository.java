@@ -57,7 +57,7 @@ public class ArtistRepository {
         JdbcClient.StatementSpec rows = jdbcClient.sql("""
                 SELECT a.id, a.name, a.type, a.note, a.avatar_uri, a.status,
                 """ + CATEGORY_IDS + " FROM artists a " + where + """
-                ORDER BY a.id
+                ORDER BY a.id DESC
                 LIMIT :limit OFFSET :offset
                 """);
         if (searching) {

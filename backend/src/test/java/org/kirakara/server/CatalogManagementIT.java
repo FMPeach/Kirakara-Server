@@ -101,6 +101,31 @@ class CatalogManagementIT {
     }
 
     @Test
+    void listsCatalogEntitiesFromNewestToOldest() throws Exception {
+        LoginSession admin = login("admin");
+
+        long olderArtistId = insertArtist("较早歌手");
+        long newerArtistId = insertArtist("较新歌手");
+        long olderSongId = insertSong("较早歌曲");
+        long newerSongId = insertSong("较新歌曲");
+        long olderCategoryId = insertCategory("较早分类");
+        long newerCategoryId = insertCategory("较新分类");
+
+        mockMvc.perform(get("/api/manage/artists").cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(Long.toString(newerArtistId)))
+                .andExpect(jsonPath("$.items[1].id").value(Long.toString(olderArtistId)));
+        mockMvc.perform(get("/api/manage/songs").cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(Long.toString(newerSongId)))
+                .andExpect(jsonPath("$.items[1].id").value(Long.toString(olderSongId)));
+        mockMvc.perform(get("/api/manage/categories").cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(Long.toString(newerCategoryId)))
+                .andExpect(jsonPath("$.items[1].id").value(Long.toString(olderCategoryId)));
+    }
+
+    @Test
     void managesCategoriesAndArtistsAndSuggestsAliasesAfterUnicodeNormalization()
             throws Exception {
         LoginSession admin = login("admin");
@@ -1012,6 +1037,17 @@ class CatalogManagementIT {
                 """)
                 .param("name", name)
                 .param("normalizedName", name)
+                .query(Long.class)
+                .single();
+    }
+
+    private long insertCategory(String name) {
+        return jdbcClient.sql("""
+                INSERT INTO categories (type, name, sort_order)
+                VALUES ('song', :name, 0)
+                RETURNING id
+                """)
+                .param("name", name)
                 .query(Long.class)
                 .single();
     }

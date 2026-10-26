@@ -47,7 +47,7 @@ public class CategoryRepository {
                 """ + USAGE_COUNT + """
                 FROM categories c
                 """ + where + """
-                ORDER BY c.type, c.sort_order, c.id
+                ORDER BY c.id DESC
                 LIMIT :limit OFFSET :offset
                 """);
         if (searching) {

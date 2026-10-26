@@ -36,7 +36,7 @@ class CatalogProjectionRepository {
                 SELECT id, name, type, note, avatar_uri
                 FROM artists
                 WHERE status = 'ACTIVE'
-                ORDER BY id
+                ORDER BY id DESC
                 """)
                 .query((resultSet, rowNumber) -> new PublicArtist(
                         id(resultSet, "id"),
@@ -53,7 +53,7 @@ class CatalogProjectionRepository {
                 SELECT id, type, name, note, sort_order
                 FROM categories
                 WHERE status = 'ACTIVE'
-                ORDER BY type, sort_order, id
+                ORDER BY id DESC
                 """)
                 .query((resultSet, rowNumber) -> new PublicCategory(
                         id(resultSet, "id"),
@@ -163,7 +163,7 @@ class CatalogProjectionRepository {
                 FROM songs s
                 LEFT JOIN song_stats ss ON ss.song_id = s.id
                 WHERE s.status = 'PUBLISHED'
-                ORDER BY s.id
+                ORDER BY s.id DESC
                 """)
                 .query((resultSet, rowNumber) -> {
                     long songId = resultSet.getLong("id");

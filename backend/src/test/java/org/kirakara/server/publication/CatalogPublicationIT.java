@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,9 +104,15 @@ class CatalogPublicationIT {
         JsonNode rankings = read("rankings.json");
         assertThat(artists.size()).isEqualTo(9);
         assertThat(categories.get("items").size()).isEqualTo(6);
+        assertThat(ids(artists))
+                .containsExactly("9", "8", "7", "6", "5", "4", "3", "2", "1");
+        assertThat(ids(categories.get("items")))
+                .containsExactly("202", "201", "199", "103", "102", "101");
         assertThat(categories.get("labelMaps").get("assetTypes").get("krl").asText())
                 .isEqualTo("KRL");
         assertThat(songs.size()).isEqualTo(5);
+        assertThat(ids(songs))
+                .containsExactly("20005", "20004", "20003", "20002", "20001");
         assertThat(rankings.get(0).get("categoryId").isNull()).isTrue();
         assertThat(rankings.get(0).get("entries").get(0).get("songId").asText())
                 .isEqualTo("20001");
@@ -279,6 +286,14 @@ class CatalogPublicationIT {
             }
         }
         throw new AssertionError("Missing asset " + type);
+    }
+
+    private static List<String> ids(JsonNode items) {
+        List<String> ids = new ArrayList<>();
+        for (JsonNode item : items) {
+            ids.add(item.get("id").asText());
+        }
+        return List.copyOf(ids);
     }
 
     private static String requiredProperty(String name) {
