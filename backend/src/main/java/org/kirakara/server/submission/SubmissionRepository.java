@@ -536,7 +536,7 @@ public class SubmissionRepository {
                 """ + SUMMARY_COLUMNS + from + where + """
                 ORDER BY
                     CASE s.status WHEN 'SUBMITTED' THEN 0 ELSE 1 END,
-                    s.submitted_at, s.id
+                    s.submitted_at DESC NULLS LAST, s.id DESC
                 LIMIT :limit OFFSET :offset
                 """);
         if (searching) {

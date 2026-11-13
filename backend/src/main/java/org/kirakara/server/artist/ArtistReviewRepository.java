@@ -72,7 +72,7 @@ public class ArtistReviewRepository {
                 JOIN app_users submitter ON submitter.id = ar.submitter_id
                 """ + where).param("status", status.name());
         JdbcClient.StatementSpec rows = jdbcClient.sql(SELECT_COLUMNS + where + """
-                ORDER BY ar.created_at, ar.id
+                ORDER BY ar.created_at DESC, ar.id DESC
                 LIMIT :limit OFFSET :offset
                 """).param("status", status.name());
         if (searching) {

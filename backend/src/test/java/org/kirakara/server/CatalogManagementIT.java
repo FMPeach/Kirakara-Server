@@ -101,6 +101,43 @@ class CatalogManagementIT {
     }
 
     @Test
+    void listsArtistReviewsFromNewestToOldest() throws Exception {
+        LoginSession submitter = login("submitter");
+        Cookie submitterCsrf = csrf(submitter.sessionCookie());
+        String older = postJson(
+                "/api/manage/artists/pending",
+                new PendingArtistRequest("较早待审核歌手"),
+                submitter.sessionCookie(),
+                submitterCsrf);
+        String newer = postJson(
+                "/api/manage/artists/pending",
+                new PendingArtistRequest("较新待审核歌手"),
+                submitter.sessionCookie(),
+                submitterCsrf);
+        long olderArtistId = Long.parseLong(
+                objectMapper.readTree(older).get("artist").get("id").asString());
+        long newerArtistId = Long.parseLong(
+                objectMapper.readTree(newer).get("artist").get("id").asString());
+        jdbcClient.sql("""
+                UPDATE artist_review_requests
+                SET created_at = CASE artist_id
+                    WHEN :olderArtistId THEN CURRENT_TIMESTAMP - INTERVAL '2 hours'
+                    WHEN :newerArtistId THEN CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                END
+                WHERE artist_id IN (:olderArtistId, :newerArtistId)
+                """)
+                .param("olderArtistId", olderArtistId)
+                .param("newerArtistId", newerArtistId)
+                .update();
+
+        LoginSession admin = login("admin");
+        mockMvc.perform(get("/api/manage/artist-reviews").cookie(admin.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].name").value("较新待审核歌手"))
+                .andExpect(jsonPath("$.items[1].name").value("较早待审核歌手"));
+    }
+
+    @Test
     void listsCatalogEntitiesFromNewestToOldest() throws Exception {
         LoginSession admin = login("admin");
 

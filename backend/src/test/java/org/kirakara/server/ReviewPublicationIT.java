@@ -129,6 +129,45 @@ class ReviewPublicationIT {
     }
 
     @Test
+    void listsSongReviewsFromNewestToOldestWithinEachStatus() throws Exception {
+        long olderSubmissionId = insertSubmitted(
+                SubmissionType.NEW_SONG,
+                null,
+                "Older review queue song",
+                "Phase 6 Artist",
+                List.of(),
+                List.of());
+        long newerSubmissionId = insertSubmitted(
+                SubmissionType.NEW_SONG,
+                null,
+                "Newer review queue song",
+                "Phase 6 Artist",
+                List.of(),
+                List.of());
+        jdbcClient.sql("""
+                UPDATE submissions
+                SET submitted_at = CASE id
+                    WHEN :olderId THEN CURRENT_TIMESTAMP - INTERVAL '2 hours'
+                    WHEN :newerId THEN CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                END
+                WHERE id IN (:olderId, :newerId)
+                """)
+                .param("olderId", olderSubmissionId)
+                .param("newerId", newerSubmissionId)
+                .update();
+
+        LoginSession reviewer = login("reviewer");
+        mockMvc.perform(get("/api/manage/reviews")
+                        .cookie(reviewer.sessionCookie())
+                        .param("status", "SUBMITTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id")
+                        .value(Long.toString(newerSubmissionId)))
+                .andExpect(jsonPath("$.items[1].id")
+                        .value(Long.toString(olderSubmissionId)));
+    }
+
+    @Test
     void securesQueueClaimsExclusivelyLetsReviewerCorrectResourcesAndReject() throws Exception {
         long submissionId = insertSubmitted(
                 SubmissionType.NEW_SONG,
