@@ -15,6 +15,7 @@ import {
 } from '@/features/auth/api';
 import { isUnsafeMethod, readCsrfToken } from '@/features/auth/csrf';
 import type { CurrentUser } from '@/features/auth/types';
+import { serializeRequestParams } from '@/features/http/query-params';
 import { buildSidebarMenu } from '@/features/navigation/sidebar';
 
 export type InitialState = {
@@ -109,6 +110,7 @@ export const layout: RunTimeLayoutConfig = ({
 export const request: RequestConfig = {
   timeout: 15_000,
   withCredentials: true,
+  paramsSerializer: serializeRequestParams,
   requestInterceptors: [
     (config: AxiosRequestConfig) => {
       if (!isUnsafeMethod(config.method)) {

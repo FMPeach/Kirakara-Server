@@ -29,6 +29,14 @@ class ArtistLineKeywordExtractorTest {
     }
 
     @Test
+    void keepsSquareBracketsInsideStyledArtistNames() {
+        assertThat(extractor.extract("SawanoHiroyuki[nZk]"))
+                .containsExactly("SawanoHiroyuki[nZk]");
+        assertThat(extractor.extract("［Alexandros］"))
+                .containsExactly("［Alexandros］");
+    }
+
+    @Test
     void returnsNoKeywordsForBlankInput() {
         assertThat(extractor.extract("  ")).isEmpty();
     }
