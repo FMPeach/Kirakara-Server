@@ -1,5 +1,7 @@
 // @ts-nocheck
-// Derived from the Kirakara Player DOM demo.
+// Derived from the Kirakara Player main branch (baseline 1711372).
+import { applyPages, readPages } from './multiline';
+
 // ==================== LRC 歌词解析（@Ruby + 行内注音） ====================
 // 输入: lrcRaw 文本, entryBuf, config
 // 输出: lyrics[] 结构化数组
@@ -50,7 +52,9 @@ function parseKanaTimeAxis(rawKana, currentTime) {
 function parseLyrics(lrcRaw, entryBuf, config) {
     if (!lrcRaw.trim()) { return []; }
     let hasDualRuby = false;
-    const lines = lrcRaw.split('\n').map(l => l.trim()).filter(l => l);
+    const pagePlan = readPages(lrcRaw);
+    const lines = pagePlan.lines;
+    const parsedSources = [];
     const rubyTimeRegex = /\[(\d+):(\d+)[:\.](\d+)\]/g;
 
     // ---- 第一遍：解析 @Ruby 标签 ----
@@ -127,7 +131,7 @@ function parseLyrics(lrcRaw, entryBuf, config) {
     const lyrics = [];
     let inheritedRole = null;
 
-    lines.forEach(line => {
+    lines.forEach((line, sourceIndex) => {
         try {
             if (/^@ruby/i.test(line)) return;
             // 判断是否包含时间戳，否则直接跳过（非歌词行）
@@ -143,7 +147,7 @@ function parseLyrics(lrcRaw, entryBuf, config) {
             // 转义分支顺序敏感：\\ 必须排在 \【 前，否则 "\\【"（字面\ + 角色标签）
             // 会被 (\\【) 误匹配成单个字面【。与 C++ lrc_parser 从左往右语义一致：
             //   \\ → 字面 \; \【 → 字面 【; 其他 \x 原样保留。
-            const lexer = /(\\\\)|(\\【)|(【@[^】]+】)|(\[\d+:\d+(?:[:\.]\d+)?\])|(\{([^|]+)\|([^}]+)\})|([\s\S])/g;
+            const lexer = /(\\\\)|(\\【)|(【@[^】]+】)|(\[\d+:\d+(?:[:\.]\d+)?\])|(\{([^|]+)\|([^}]+)\})|((?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]))/g;
             let m;
             while ((m = lexer.exec(line)) !== null) {
                 if (m[1]) {
@@ -162,8 +166,8 @@ function parseLyrics(lrcRaw, entryBuf, config) {
                         currentRole = candidate;
                         curExplicit = true;
                     } else {
-                        for (let k = 0; k < m[3].length; k++) {
-                            tokens.push({ type: 'char', text: m[3][k], role: currentRole, roleExplicit: curExplicit });
+                        for (const ch of m[3]) {
+                            tokens.push({ type: 'char', text: ch, role: currentRole, roleExplicit: curExplicit });
                             curExplicit = false;
                         }
                     }
@@ -193,7 +197,7 @@ function parseLyrics(lrcRaw, entryBuf, config) {
                     }
 
                     // 统一逐字解析汉字
-                    const kanjiLexer = /(\[\d+:\d+(?:[:\.]\d+)?\])|([\s\S])/g;
+                    const kanjiLexer = /(\[\d+:\d+(?:[:\.]\d+)?\])|([\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S])/g;
                     let jm;
                     const kanjiTokens = [];
                     let charCount = 0;
@@ -324,6 +328,7 @@ function parseLyrics(lrcRaw, entryBuf, config) {
                     chars: allChars,
                     tailAuto: !lineEndsWithTag,
                 });
+                parsedSources.push(sourceIndex);
             }
         } catch (e) {
             console.warn('[Parse] 解析行出错:', line.substring(0, 60), e.message);
@@ -400,7 +405,7 @@ function parseLyrics(lrcRaw, entryBuf, config) {
     }
 
     // 标记段首/尾行完毕，返回结果
-    return lyrics;
+    return applyPages(lyrics, pagePlan, parsedSources, entryBuf, config);
 }
 
 export { parseLyrics };

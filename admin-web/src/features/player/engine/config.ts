@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Derived from the Kirakara Player main branch (baseline 1eb59ac).
+// Derived from the Kirakara Player main branch (baseline 1711372).
 import { createDefaultSongTitleConfig, normalizeSongTitleConfig } from './title';
 
 // ==================== 共享配置 ====================
@@ -89,6 +89,8 @@ function getLine2Y(config) {
 function normalizeConfig(rawConfig) {
     const raw = rawConfig || {};
     const config = { ...CONFIG_DEFAULTS, ...raw };
+    // 多行沿用两行基准；旧实验里的独立行坐标在导入时归一化清除。
+    for (const key of ['lineM1X', 'lineM1Y', 'line0X', 'line0Y', 'multilineRows']) delete config[key];
     config.songTitle = normalizeSongTitleConfig(raw.songTitle);
     if (raw.line2Y === undefined && raw.line2Bottom !== undefined) {
         config.line2Y = legacyLine2BottomToY(config);

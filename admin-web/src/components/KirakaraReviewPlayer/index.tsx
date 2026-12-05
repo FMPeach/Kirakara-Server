@@ -32,11 +32,10 @@ import {
   type PreviewAssetOrigin,
   type PreviewAssetType,
 } from '@/features/reviews/preview';
-import { LyricLine, SongTitleLayer } from '@/features/player/engine/dom-renderer';
+import { LyricRows, SongTitleLayer } from '@/features/player/engine/dom-renderer';
 import {
-  line2Position,
   parseKrlProject,
-  selectActiveLines,
+  selectVisibleLines,
   type KrlProject,
 } from '@/features/player/project';
 import {
@@ -458,7 +457,7 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
   }, [inst?.uri, muted, vocal?.uri, volume]);
 
   const activeLines = useMemo(
-    () => project ? selectActiveLines(project, time) : {},
+    () => project ? selectVisibleLines(project, time) : [],
     [project, time],
   );
   const timelineMin = project?.timelineMin ?? 0;
@@ -737,32 +736,12 @@ export default function KirakaraReviewPlayer({ detail }: Props) {
                     currentTime={time}
                     backgroundImageUrl={project.titleBackgroundUrl}
                   />
-                  {time >= 0 && activeLines.line1 && (
-                    <div
-                      className={styles.lyricLine}
-                      style={{ left: project.config.line1X, top: project.config.line1Y }}
-                    >
-                      <LyricLine
-                        line={activeLines.line1}
-                        config={project.config}
-                        currentTime={time}
-                      />
-                    </div>
-                  )}
-                  {time >= 0 && activeLines.line2 && (
-                    <div
-                      className={styles.lyricLine}
-                      style={{
-                        right: project.config.line2Right,
-                        top: line2Position(project.config),
-                      }}
-                    >
-                      <LyricLine
-                        line={activeLines.line2}
-                        config={project.config}
-                        currentTime={time}
-                      />
-                    </div>
+                  {time >= 0 && (
+                    <LyricRows
+                      lines={activeLines}
+                      config={project.config}
+                      currentTime={time}
+                    />
                   )}
                 </>
               )}

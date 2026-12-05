@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseKrlProject, selectActiveLines } from '../src/features/player/project';
+import { parseKrlProject, selectVisibleLines } from '../src/features/player/project';
 import type { SubmissionReviewDetailView } from '../src/features/reviews/api';
 import { buildReviewPreviewSources } from '../src/features/reviews/preview';
 
@@ -129,6 +129,45 @@ describe('KRL preview project', () => {
     expect(project.config.line1X).toBe(96);
     expect(project.lyrics).toHaveLength(1);
     expect(project.lyrics[0].chars.map((character) => character.text).join('')).toBe('Kira');
-    expect(selectActiveLines(project, 1.25).line1).toBe(project.lyrics[0]);
+    expect(selectVisibleLines(project, 1.25)).toEqual([project.lyrics[0]]);
+  });
+
+  it('keeps supplementary-plane lyric characters in one token', () => {
+    const project = parseKrlProject('[00:01:00]𠀀[00:02:00]');
+
+    expect(project.lyrics[0].chars).toHaveLength(1);
+    expect(project.lyrics[0].chars[0].text).toBe('𠀀');
+  });
+
+  it('parses explicit pages and returns all visible rows in layout order', () => {
+    const project = parseKrlProject(`config {
+      "indicatorEnabled": false
+    }
+
+    【>LR】[00:01:00]左[00:02:00]
+    [00:01:00]右[00:02:00]
+    【>LRC】[00:08:00]上[00:09:00]
+    [00:08:00]中[00:09:00]
+    [00:08:00]下[00:09:00]`);
+
+    expect(project.lyrics.slice(0, 2).map((line) => line.displayRow)).toEqual([2, 3]);
+    expect(project.lyrics.slice(0, 2).map((line) => line.alignment)).toEqual(['L', 'R']);
+    expect(project.lyrics.slice(2).map((line) => line.displayRow)).toEqual([1, 2, 3]);
+    expect(selectVisibleLines(project, 1.5)).toEqual(project.lyrics.slice(0, 2));
+    expect(selectVisibleLines(project, 8.5)).toEqual(project.lyrics.slice(2));
+  });
+
+  it('falls back only the invalid page section to the legacy pair layout', () => {
+    const project = parseKrlProject(`config {
+      "indicatorEnabled": false
+    }
+
+    【>LX】[00:01:00]甲[00:02:00]
+    [00:01:00]乙[00:02:00]
+    【>LR】[00:08:00]丙[00:09:00]
+    [00:08:00]丁[00:09:00]`);
+
+    expect(project.lyrics.slice(0, 2).map((line) => line.alignment)).toEqual(['L', 'R']);
+    expect(project.lyrics.slice(2).map((line) => line.alignment)).toEqual(['L', 'R']);
   });
 });

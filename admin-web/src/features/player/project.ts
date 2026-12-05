@@ -1,10 +1,9 @@
 import {
   CONFIG_DEFAULTS,
-  EXIT_BUF,
   getEntryBuf,
-  getLine2Y,
   normalizeConfig,
 } from './engine/config';
+import { visibleLines } from './engine/multiline';
 import { parseLyrics } from './engine/parser';
 import { getSongTitleTimeline } from './engine/title';
 
@@ -44,11 +43,6 @@ export interface KrlProject {
   entryBuffer: number;
   timelineMin: number;
   titleBackgroundUrl?: string;
-}
-
-export interface ActiveKrlLines {
-  line1?: KrlLine;
-  line2?: KrlLine;
 }
 
 function closingBrace(source: string, start: number): number {
@@ -176,38 +170,9 @@ export function parseKrlProject(source: string): KrlProject {
   };
 }
 
-export function selectActiveLines(
+export function selectVisibleLines(
   project: KrlProject,
   time: number,
-): ActiveKrlLines {
-  let line1: KrlLine | undefined;
-  let line2: KrlLine | undefined;
-  let line1Paragraph = -1;
-  let line2Paragraph = -1;
-  let line1Walking = false;
-  let line2Walking = false;
-
-  project.lyrics.forEach((line) => {
-    const entryTime = line.entryTime ?? line.startTime - project.entryBuffer;
-    if (time < entryTime || time > line.endTime + EXIT_BUF) {
-      return;
-    }
-    const walking = time < (line.walkDoneTime ?? line.endTime);
-    if (line.lineInParagraph % 2 === 0) {
-      if (line.paragraph !== line1Paragraph || !line1Walking) {
-        line1 = line;
-        line1Paragraph = line.paragraph;
-        line1Walking = walking;
-      }
-    } else if (line.paragraph !== line2Paragraph || !line2Walking) {
-      line2 = line;
-      line2Paragraph = line.paragraph;
-      line2Walking = walking;
-    }
-  });
-  return { line1, line2 };
-}
-
-export function line2Position(config: PlayerConfig): number {
-  return getLine2Y(config) as number;
+): KrlLine[] {
+  return visibleLines(project.lyrics, time, project.entryBuffer) as KrlLine[];
 }

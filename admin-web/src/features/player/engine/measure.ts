@@ -1,10 +1,20 @@
 // @ts-nocheck
-// Derived from the Kirakara Player main branch (baseline 1eb59ac).
+// Derived from the Kirakara Player main branch (baseline 1711372).
 import { SONG_TITLE_INFO_STYLE_DEFAULTS, getSongTitleLineStartX } from './title';
 
 // ==================== 墨水边界测量（Canvas + DOM 双路） ====================
 
 const glyphCache = {};
+
+// 按 Unicode 码位计算字符个数：补充平面字符只算一个字。
+function cpLength(text) {
+    const s = text == null ? '' : String(text);
+    for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code >= 0xD800 && code <= 0xDBFF) return Array.from(s).length;
+    }
+    return s.length;
+}
 
 // Canvas 测量字形 ink 边界（不含 letterSpacing）
 function measureGlyphInk(text, fontStr) {
@@ -42,7 +52,7 @@ function measureTotalWidth(text, fontSize, fontFamily, letterSpacing, fontWeight
         span.style.fontOpticalSizing = 'none';
         span.style.whiteSpace = 'pre';
         document.body.appendChild(span);
-        const w = span.scrollWidth;
+        const w = span.getBoundingClientRect().width;
         document.body.removeChild(span);
         return (glyphCache[key] = w);
     } catch (e) {
@@ -288,6 +298,7 @@ function measureBoxHeight(fontSize, fontFamily, fontWeight, lineHeight) {
 
 
 export {
+    cpLength,
     computeRubyLayout,
     genStroke,
     measureBaselineOffset,
