@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kirakara:catalog-schema:rankings",
+  "title": "Kirakara public rankings catalog",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["categoryId", "name", "entries"],
+    "properties": {
+      "categoryId": {
+        "anyOf": [
+          { "$ref": "#/$defs/id" },
+          { "type": "null" }
+        ]
+      },
+      "name": { "type": "string", "minLength": 1 },
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["rank", "songId", "playCount"],
+          "properties": {
+            "rank": { "type": "integer", "minimum": 1 },
+            "songId": { "$ref": "#/$defs/id" },
+            "playCount": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9]+$" }
+  }
+}

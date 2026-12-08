@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kirakara:catalog-schema:songs",
+  "title": "Kirakara public songs catalog",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "title",
+      "artistLine",
+      "artistRefs",
+      "categoryIds",
+      "tags",
+      "coverColor",
+      "assets"
+    ],
+    "properties": {
+      "id": { "$ref": "#/$defs/id" },
+      "title": { "type": "string", "minLength": 1 },
+      "artistLine": { "type": "string" },
+      "primaryArtistId": { "$ref": "#/$defs/id" },
+      "artistRefs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["id", "role", "display"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "role": { "type": "string", "minLength": 1 },
+            "display": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "credits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["name", "role", "entityId", "display"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "role": { "type": "string", "minLength": 1 },
+            "entityId": {
+              "anyOf": [
+                { "$ref": "#/$defs/id" },
+                { "type": "null" }
+              ]
+            },
+            "display": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "categoryIds": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/id" },
+        "uniqueItems": true
+      },
+      "workIds": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 },
+        "uniqueItems": true
+      },
+      "tags": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 },
+        "uniqueItems": true
+      },
+      "searchHints": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 }
+      },
+      "coverColor": { "type": "string", "pattern": "^[0-9a-fA-F]{6}$" },
+      "assets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["type", "uri", "version", "size"],
+          "properties": {
+            "type": { "enum": ["video", "vocal", "inst", "cover", "krl"] },
+            "uri": { "type": "string", "minLength": 1 },
+            "version": { "type": "integer", "minimum": 1 },
+            "hash": {
+              "type": "string",
+              "pattern": "^sha256:(?!0{64}$)[0-9a-f]{64}$"
+            },
+            "size": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "minItems": 1
+      }
+    },
+    "additionalProperties": false
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9]+$" }
+  }
+}

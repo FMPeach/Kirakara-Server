@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
 const fixtureRoot = `${repositoryRoot}/backend/src/test/resources/fixtures/catalog`;
-const schemaRoot = `${repositoryRoot}/docs/catalog-schema`;
+const schemaRoot = `${repositoryRoot}/admin-web/tests/fixtures/catalog-schema`;
 const zeroHash = `sha256:${'0'.repeat(64)}`;
 
 function readJson(path: string): unknown {

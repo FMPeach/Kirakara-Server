@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kirakara:catalog-schema:artists",
+  "title": "Kirakara public artists catalog",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "name", "type", "categoryIds", "note", "avatarUri"],
+    "properties": {
+      "id": { "$ref": "#/$defs/id" },
+      "name": { "type": "string", "minLength": 1 },
+      "type": { "type": "string", "minLength": 1 },
+      "categoryIds": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/id" },
+        "uniqueItems": true
+      },
+      "note": { "type": ["string", "null"] },
+      "avatarUri": { "type": ["string", "null"] }
+    },
+    "additionalProperties": false
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9]+$" }
+  }
+}

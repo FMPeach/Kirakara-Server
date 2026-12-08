@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kirakara:catalog-schema:categories",
+  "title": "Kirakara public categories catalog",
+  "type": "object",
+  "required": ["items", "labelMaps"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "name", "note", "order"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[0-9]+$" },
+          "type": { "enum": ["song", "artist"] },
+          "name": { "type": "string", "minLength": 1 },
+          "note": { "type": ["string", "null"] },
+          "order": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "labelMaps": {
+      "type": "object",
+      "required": ["categoryTypes", "artistTypes", "roles", "assetTypes"],
+      "properties": {
+        "categoryTypes": { "$ref": "#/$defs/labelMap" },
+        "artistTypes": { "$ref": "#/$defs/labelMap" },
+        "roles": { "$ref": "#/$defs/labelMap" },
+        "assetTypes": { "$ref": "#/$defs/labelMap" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "labelMap": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    }
+  }
+}
