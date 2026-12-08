@@ -2,6 +2,7 @@
   "name": "kirakara-admin-web",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Kirakara Server management console",
   "scripts": {
     "build": "max build",
