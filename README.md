@@ -16,8 +16,6 @@ Copyright (C) 2026 键盘Office
 
 除另有标注的第三方内容外，Kirakara Server 以
 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）提供。
-AGPL 不禁止收费、商业使用或商业分发；它要求分发者保留相同的自由，并要求修改后通过
-网络与用户交互的版本按许可证第 13 条向这些用户显著提供对应源代码。
 
 [Kirakara Player](https://github.com/FMPeach/Kirakara-Player)、
 [Kirakara App](https://github.com/FMPeach/Kirakara-App) 与
